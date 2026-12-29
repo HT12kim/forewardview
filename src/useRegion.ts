@@ -1,10 +1,17 @@
 import { useEffect, useState, useRef } from 'react';
 import { expandMap, type MapData, type Bounds, type CameraData } from '../shared/model';
 
+function apiError(status: number, body: {error?: string; code?: string} | null) {
+  const fallback = status === 404
+    ? 'API 경로를 찾을 수 없습니다. 배포의 서버 함수 또는 연결 설정을 확인하세요 (HTTP 404).'
+    : `API 요청에 실패했습니다 (HTTP ${status}).`;
+  return Object.assign(new Error(body?.error || fallback), { code: body?.code });
+}
+
 export async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal });
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw Object.assign(new Error(body?.error || `API 요청에 실패했습니다 (HTTP ${res.status}).`), { code: body?.code });
+  if (!res.ok) throw apiError(res.status, body);
   if (!body) throw new Error('API 응답을 읽을 수 없습니다.');
   return body as T;
 }
@@ -15,8 +22,9 @@ export async function fetchCameras(url: string, signal: AbortSignal, previous?: 
   publish?: (data: CameraData) => void): Promise<CameraData> {
   const res = await fetch(url, {signal, headers:{Accept:'application/x-ndjson'}});
   if (!res.ok || !res.headers.get('content-type')?.includes('application/x-ndjson')) {
-    const data = await res.json();
-    if (!res.ok) throw Object.assign(new Error(data.error), {code:data.code});
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw apiError(res.status, data);
+    if (!data) throw new Error('ITS CCTV 응답을 읽을 수 없습니다.');
     return data;
   }
   if (!res.body) throw new Error('ITS CCTV 응답이 비어 있습니다.');

@@ -11,5 +11,5 @@
     "esModuleInterop": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
-  "include": ["src", "shared", "server", "tests/*.ts", "*.config.ts"]
+  "include": ["src", "shared", "server", "netlify/functions", "tests/*.ts", "*.config.ts"]
 }

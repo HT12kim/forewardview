@@ -1,6 +1,6 @@
 # 앞길라이브
 
-수정일 2026-12-30 01:54 KST
+수정일 2026-12-30 02:07 KST
 
 동승자가 2D 지도에서 앞쪽 정체 구간과 공개 교통 CCTV를 함께 확인하는 웹앱입니다. 기본 지도는 NAVER Maps이며, 클라이언트 ID가 없으면 OSM 기반 2D 지도를 사용합니다.
 
@@ -99,6 +99,16 @@ uv run --script server/build-traffic.py data/NODELINKDATA.zip
 | 고속도로 | 80 이상 | 40 이상 80 미만 | 40 미만 |
 | 도시고속도로 | 60 이상 | 30 이상 60 미만 | 30 미만 |
 | 그 외 주요 도로 | 30 이상 | 15 이상 30 미만 | 15 미만 |
+
+## Netlify 배포
+
+Netlify에 이 저장소를 연결하면 `netlify.toml`에서 빌드 명령과 배포 폴더를 읽습니다. Netlify Functions가 같은 사이트의 `/api/*` 요청을 처리합니다. 기존 사이트에 경로를 전부 `/index.html`로 보내는 강제 리디렉션을 추가했다면 `/api/*`에는 적용하지 마세요.
+
+1. 전국 기본 지도를 사용하려면 Netlify의 **Environment variables**에서 `VITE_NAVER_MAP_CLIENT_ID`를 **Builds** 범위에 추가합니다. NAVER Cloud Maps의 허용 웹 서비스 URL에도 실제 Netlify 사이트 주소를 등록합니다. 네이버 교통 레이어를 사용할 때는 지도 스타일 ID를 비워 둡니다.
+2. 실제 CCTV 목록을 사용하려면 `ITS_API_KEY`를 **Functions** 범위에 추가합니다. 제공기관에서 웹 재생을 허용한 피드는 `ITS_EMBED_ENABLED=true`를 같은 범위에 추가합니다. ITS 키 이름에 `VITE_`를 붙이지 마세요.
+3. 사이트를 다시 배포한 뒤 사이트 주소 끝에 `/api/config`를 붙여 엽니다. HTTP 200과 JSON 응답이 보여야 하며, ITS 키와 재생 설정을 넣었으면 `cctv`와 `embed`가 모두 `true`로 표시됩니다. 이 값은 설정 여부이며 실제 키의 승인 여부는 CCTV 조회 결과에서 확인합니다.
+
+Git에 포함된 서울·전주 스냅샷만 Functions에 들어갑니다. 전국 SQLite 파일 없이 NAVER 키를 설정하지 않으면 로컬 지도는 스냅샷 지역으로 제한됩니다. 로컬 ITS 혼잡도 표시와 노선 기반 CCTV 방향 보정에 사용하는 별도 색인도 기본 배포에는 포함되지 않습니다.
 
 ## API 설정
 
