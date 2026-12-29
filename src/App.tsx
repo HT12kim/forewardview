@@ -298,7 +298,8 @@ export default function App() {
     : geometry.data && !mapFeatures.length ? '이 영역에 표시할 OSM 데이터가 없습니다.' : '');
   const connected = Boolean(cctv.data) && !cctv.error && layers.cctv;
 
-  return <div className="shell" data-theme={dark ? "dark" : "light"}>
+  return <div className="shell" data-theme={dark ? "dark" : "light"}
+    data-netlify-host={location.hostname.endsWith('.netlify.app')}>
     <header className="top-bar">
       <div className="brand"><span className="brand-icon"><Route size={22} strokeWidth={2.2} /></span>
         <span>앞길라이브</span>
