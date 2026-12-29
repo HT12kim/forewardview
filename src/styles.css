@@ -144,10 +144,6 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .status-bar > span { display: flex; align-items: center; gap: 7px; }
 .status-bar i { height: 10px; border-left: 1px solid #dce1e8; }
 .status-bar .footer-center { font-family: ui-monospace, monospace; color: #5c697b; }
-/* Reserve space below the app for Netlify's floating badge. */
-.shell[data-netlify-host="true"] {
-  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-}
 .mobile-close, .mobile-map-actions { display: none; }
 
 @media (max-width: 1120px) {
@@ -187,6 +183,32 @@ svg { flex: 0 0 auto; vertical-align: middle; }
   .status-bar > span { gap: 5px; }
   .status-bar svg { width: 12px; }
   .status-bar .connection { flex-wrap: wrap; }
+}
+/* Keep the mobile footer to the left of Netlify's floating badge. */
+@media (max-width: 900px) {
+  .shell[data-netlify-host="true"] {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .shell[data-netlify-host="true"] .top-bar { min-height: 72px; }
+  .shell[data-netlify-host="true"] .status-bar {
+    display: grid;
+    justify-content: stretch;
+    align-content: center;
+    min-height: 52px;
+    padding: 4px 192px 4px 8px;
+    gap: 2px;
+    font-size: 9px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .shell[data-netlify-host="true"] .status-bar > span:not(.footer-center) {
+    flex-wrap: wrap;
+    gap: 2px 4px;
+  }
+  .shell[data-netlify-host="true"] .status-bar svg { width: 10px; height: 10px; }
+}
+@media (max-width: 610px) {
+  .shell[data-netlify-host="true"] .top-bar { min-height: 60px; }
 }
 .map-label.town { pointer-events: auto; background: #ffffffdb; border: 1px solid #c6cdd3; border-radius: 5px; padding: 4px 6px; }
 .map-label.town:hover { color: #245cdd; border-color: currentColor; }
