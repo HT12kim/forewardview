@@ -96,31 +96,79 @@ function quotaError() {
   return new ApiError(503, 'ITS 월간 API 호출 한도를 초과했습니다. 국가교통정보센터의 인증키 상세정보에서 월 호출 한도를 증설해 주세요.', 'ITS_QUOTA');
 }
 
+function itsNetworkCode(error: unknown): string | undefined {
+  const codes = new Set<string>();
+  const visit = (value: unknown, depth: number) => {
+    if (depth > 3 || !value || typeof value !== 'object') return;
+    const { code, cause, errors } = value as { code?: unknown; cause?: unknown; errors?: unknown };
+    if (typeof code === 'string' && /^(?:UND_ERR_[A-Z_]+|E[A-Z0-9_]+|CERT_[A-Z_]+|ERR_TLS_[A-Z_]+|DEPTH_ZERO_SELF_SIGNED_CERT)$/.test(code)) {
+      codes.add(code);
+    }
+    visit(cause, depth + 1);
+    if (Array.isArray(errors)) errors.slice(0, 8).forEach(item => visit(item, depth + 1));
+  };
+  visit(error, 0);
+  return [...codes].join(',') || undefined;
+}
+
 async function fetchIts(bounds: Bounds, type: string, key: string, cctvType: string, signal: AbortSignal, trial: boolean) {
   const cacheKey = [trial, type, cctvType, ...bounds].join(',');
   const cached = itsFeedCache.get(cacheKey);
   if (cached && cached.expires > Date.now()) return cached.feed;
-  let response: Response;
+  const started = performance.now();
+  const timeout = AbortSignal.timeout(14000);
+  let response: Response | undefined;
   let payload: unknown;
+  let phase = 'connect';
+  const reportFailure = (reason: string, networkCode?: string) => {
+    console.warn(JSON.stringify({
+      event: 'its_cctv_failed', roadType: type, trial, phase, reason, networkCode,
+      elapsedMs: Math.round(performance.now() - started), upstreamStatus: response?.status,
+    }));
+  };
   try {
     response = await fetch(itsRequest(bounds, type, key, cctvType), {
-      redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(14000)]),
+      redirect: 'error', signal: AbortSignal.any([signal, timeout]),
     });
+    phase = 'read_body';
     const body = (await response.text()).trim();
+    phase = 'parse_body';
     payload = body.startsWith('{') ? JSON.parse(body) : body;
-  } catch {
-    throw new ApiError(502, 'ITS CCTV 서버에 연결하지 못했거나 응답 형식이 올바르지 않습니다.');
+  } catch (error) {
+    const networkCode = itsNetworkCode(error);
+    const reason = signal.aborted ? 'request_cancelled'
+      : timeout.aborted ? 'deadline_exceeded'
+      : networkCode?.includes('TIMEOUT') || networkCode?.includes('ETIMEDOUT') ? 'network_timeout'
+      : phase === 'parse_body' ? 'invalid_json' : 'transport_failed';
+    reportFailure(reason, networkCode);
+    const code = reason === 'deadline_exceeded' || reason === 'network_timeout'
+      ? 'ITS_TIMEOUT' : reason === 'invalid_json' ? 'ITS_INVALID_RESPONSE' : 'ITS_TRANSPORT';
+    const message = code === 'ITS_TIMEOUT' ? 'ITS CCTV 서버 응답 시간이 초과됐습니다.'
+      : code === 'ITS_INVALID_RESPONSE' ? 'ITS CCTV 응답 형식이 올바르지 않습니다.'
+      : 'ITS CCTV 서버에 연결하지 못했습니다.';
+    throw new ApiError(502, message, code);
   }
+  phase = 'upstream_response';
   const kind = itsErrorKind(response.status, payload);
   if (kind === 'quota') {
+    reportFailure('quota');
     if (!trial) itsQuotaUntil = Date.now() + 15 * 60_000;
     throw quotaError();
   }
-  if (kind === 'auth') throw new ApiError(502, 'ITS CCTV 인증키 또는 접근 권한을 확인하세요.');
-  if (!response.ok) throw new ApiError(502, `ITS CCTV 응답 오류 (HTTP ${response.status}).`);
+  if (kind === 'auth') {
+    reportFailure('auth');
+    throw new ApiError(502, 'ITS CCTV 인증키 또는 접근 권한을 확인하세요.', 'ITS_AUTH');
+  }
+  if (!response.ok) {
+    reportFailure('http_error');
+    throw new ApiError(502, `ITS CCTV 응답 오류 (HTTP ${response.status}).`, 'ITS_HTTP');
+  }
   let feed: CameraData;
   try { feed = normalizeIts(payload, bounds); }
-  catch { throw new ApiError(502, 'ITS 응답 형식 또는 좌표계를 확인할 수 없습니다.'); }
+  catch {
+    reportFailure('invalid_payload');
+    throw new ApiError(502, 'ITS 응답 형식 또는 좌표계를 확인할 수 없습니다.', 'ITS_INVALID_RESPONSE');
+  }
   if (!trial) feed.cameras = feed.cameras.map(placeCameraOnRoad);
   if (itsFeedCache.size >= 64) itsFeedCache.delete(itsFeedCache.keys().next().value!);
   itsFeedCache.set(cacheKey, { expires: Date.now() + 30_000, feed });
