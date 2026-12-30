@@ -24,7 +24,7 @@ async function forwardCctv(request: Request, url: URL, origin: string, key: stri
     }
     return new Response(await response.text(), {
       status: response.status,
-      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-CCTV-Route': isTemporaryOrigin(origin) ? 'automatic' : 'fixed' },
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-CCTV-Route': isTemporaryOrigin(origin) ? 'automatic-cloudflare' : 'fixed' },
     });
   } catch (error) {
     const code = (error as { cause?: { code?: string } })?.cause?.code;
@@ -64,8 +64,8 @@ export default async function api(request: Request): Promise<Response> {
       } catch {
         console.warn('CCTV bridge registry unavailable');
       }
-      // Migration only: keep the previous route until the Mac is registered.
-      return forwardCctv(request, url, 'https://ht-macmini.taildb4256.ts.net:10000', key);
+      return Response.json({ error:'CCTV 조회용 Mac 연결을 확인해 주세요.', code:'CCTV_BRIDGE_OFFLINE' },
+        { status:503, headers:{ 'Cache-Control':'no-store' } });
     }
   }
   let response: Response | undefined;

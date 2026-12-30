@@ -19,7 +19,7 @@ const stop = () => { tunnel.kill(); setTimeout(() => process.exit(1), 5000).unre
 process.once('SIGTERM', stop);
 process.once('SIGINT', stop);
 tunnel.once('exit', () => process.exit(1));
-const deadline = setTimeout(stop, 240000);
+const deadline = setTimeout(stop, 30 * 60_000);
 let started = false;
 
 async function maintain(origin: string, secret: string) {
@@ -36,12 +36,14 @@ async function maintain(origin: string, secret: string) {
     await check?.body?.cancel();
     if (check?.status !== 401) {
       if (check && !failures) log('CCTV address HTTP ' + check.status);
-      if (++failures >= (next ? 6 : 22)) return stop();
+      // DNS publication may take many minutes. Keep the same address until the startup deadline.
+      failures++;
+      if (next && failures >= 6) return stop();
       await wait(10000);
       continue;
     }
     failures = 0;
-    clearTimeout(deadline);
+
     if (Date.now() >= next) {
       const response = await fetch('https://forwardview.netlify.app/api/cctv/register', {
         method:'POST', redirect:'error', signal:AbortSignal.timeout(12000),
@@ -49,6 +51,7 @@ async function maintain(origin: string, secret: string) {
       }).catch(() => null);
       await response?.body?.cancel();
       if (response?.status === 204) {
+        clearTimeout(deadline);
         if (!next) log('CCTV connection registered');
         next = Date.now() + 300000;
       } else {

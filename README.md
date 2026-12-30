@@ -1,6 +1,6 @@
 # 앞길라이브
 
-수정일 2026-12-30 11:34 KST
+수정일 2026-12-30 12:39 KST
 
 동승자가 2D 지도에서 앞쪽 정체 구간과 공개 교통 CCTV를 함께 확인하는 웹앱입니다. 기본 지도는 NAVER Maps이며, 클라이언트 ID가 없으면 OSM 기반 2D 지도를 사용합니다.
 
@@ -119,6 +119,15 @@ node --env-file=.env --import tsx server/cctv-bridge-server.ts
 ```
 
 이 서버는 기본적으로 `127.0.0.1:8791`에서 인증된 `GET /api/cctv` 요청만 받습니다. HTTPS 터널로 이 포트만 연결한 뒤 Netlify의 Functions 환경 변수 `ITS_CCTV_BRIDGE_URL`에 터널의 HTTPS 주소를 등록하고 재배포합니다. 두 서버는 같은 `ITS_API_KEY`를 사용합니다. 영상은 기존과 같이 브라우저에서 제공기관 주소로 재생합니다. 백엔드 호스트와 터널이 실행 중이어야 목록을 조회할 수 있습니다.
+
+### Mac 자동 연결 옵션
+
+`forwardview.netlify.app`에서 고정 주소 `ITS_CCTV_BRIDGE_URL`을 비워 두면 Netlify Blobs에서 Mac이 등록한 임시 주소를 읽습니다. 등록된 주소가 없거나 15분 이상 갱신되지 않으면 연결 오류가 표시됩니다. 기존 고정 주소를 설정하면 해당 주소가 우선합니다.
+
+- Cloudflare Quick Tunnel을 사용하면 임시 공개 주소가 생기며 Cloudflare가 조회 영역과 응답을 처리합니다. 시험용 연결이므로 가용성이 보장되지 않습니다. 운영 전 이 경로 사용 여부를 확인하세요.
+- Mac에 Homebrew의 cloudflared와 Node.js, Python 3이 필요합니다. 프로젝트에서 `npm ci` 후 `bash scripts/install-cctv-mac.sh`를 실행하면 로그인 시 자동 시작됩니다. 설치 시 사용자 전용 Application Support에 실행 파일, ITS 설정과 로컬 도로 색인을 복사합니다. 키나 코드 변경 시 다시 설치합니다.
+- Mac이 로그인 상태로 깨어 있어야 합니다. 전용 서버는 127.0.0.1:8792에서 30초 이내의 서명된 CCTV 목록 요청만 처리합니다. 임시 주소의 DNS 등록에는 수 분이 걸릴 수 있어 최초 연결은 최대 30분까지 기다립니다. 연결 주소는 5분마다 갱신하며 영상은 브라우저가 직접 재생합니다.
+- 상태 확인은 `launchctl print gui/$(id -u)/app.forwardview.cctv`, 중지는 `launchctl bootout gui/$(id -u)/app.forwardview.cctv`입니다. 다음 로그인에서도 중지하려면 ~/Library/LaunchAgents/app.forwardview.cctv.plist를 제거하세요.
 
 ## API 설정
 

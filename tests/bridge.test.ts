@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bridgeSignature, verifySignature } from '../server/cctv-bridge';
+import { bridgeSignature, verifySignature, isTemporaryOrigin } from '../server/cctv-bridge';
 
 test('CCTV signatures bind the request, purpose, secret and freshness', () => {
   const path = '/api/cctv?bbox=127,37,127.1,37.1';
@@ -13,7 +13,6 @@ test('CCTV signatures bind the request, purpose, secret and freshness', () => {
   assert.ok(!verifySignature(bridgeSignature('test', 'lookup', path, Date.now()-31000), 'test', 'lookup', path));
 });
 
-import { isTemporaryOrigin } from '../server/cctv-bridge';
 
 test('temporary host registration only accepts a single HTTPS subdomain', () => {
   assert.ok(isTemporaryOrigin('https://example-1.trycloudflare.com'));
@@ -40,4 +39,24 @@ test('unauthorized registration and foreign hosts cannot update production', asy
     if(previous===undefined) delete process.env.ITS_API_KEY;
     else process.env.ITS_API_KEY=previous;
   }
+});
+
+test('temporary bridge gets a signed path with only road and bounds', async t => {
+  const { default: api } = await import('../netlify/functions/api');
+  const previous = process.env;
+  const origin = 'https://example.trycloudflare.com';
+  process.env = { ...previous, ITS_API_KEY:'test', ITS_CCTV_BRIDGE_URL:origin };
+  t.after(() => { process.env = previous; });
+  const path = '/api/cctv?bbox=127%2C37%2C127.1%2C37.1&road=ex';
+  const call = t.mock.method(globalThis, 'fetch', async (target:URL, options:RequestInit) => {
+    assert.equal(target.href, origin + path);
+    assert.equal(options.redirect, 'error');
+    assert.ok(verifySignature(new Headers(options.headers).get('authorization'), 'test', 'lookup', path));
+    return Response.json({ cameras:[] });
+  });
+  const response = await api(new Request('https://forwardview.netlify.app/api/cctv?road=ex&bbox=127,37,127.1,37.1&other=1'));
+  assert.equal(call.mock.callCount(), 1);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('x-cctv-route'), 'automatic-cloudflare');
 });
