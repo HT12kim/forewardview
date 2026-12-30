@@ -33,7 +33,7 @@ async function forwardCctv(request: Request, url: URL, origin: string, key: stri
 export default async function api(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const bridge = process.env.ITS_CCTV_BRIDGE_URL?.trim() ||
-    (process.env.CONTEXT === 'production' ? 'https://ht-macmini.taildb4256.ts.net:10000' : undefined);
+    (url.hostname === 'forwardview.netlify.app' ? 'https://ht-macmini.taildb4256.ts.net:10000' : undefined);
   const key = process.env.ITS_API_KEY?.trim();
   if (request.method === 'GET' && url.pathname === '/api/cctv' && bridge && key) {
     return forwardCctv(request, url, bridge, key);
