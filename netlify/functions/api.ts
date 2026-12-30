@@ -1,5 +1,6 @@
 import { handleApi } from '../../server/api';
-import { cctvBridgeToken } from '../../server/cctv-bridge';
+import { getStore } from '@netlify/blobs';
+import { cctvBridgeToken, bridgeSignature, verifySignature, isTemporaryOrigin } from '../../server/cctv-bridge';
 
 async function forwardCctv(request: Request, url: URL, origin: string, key: string) {
   const started = performance.now();
@@ -11,7 +12,9 @@ async function forwardCctv(request: Request, url: URL, origin: string, key: stri
       if (value !== null) target.searchParams.set(name, value);
     }
     const response = await fetch(target, {
-      headers: { Authorization: `Bearer ${cctvBridgeToken(key)}` },
+      headers: { Authorization: isTemporaryOrigin(origin)
+        ? bridgeSignature(key, 'lookup', target.pathname + target.search)
+        : `Bearer ${cctvBridgeToken(key)}` },
       redirect: 'error',
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(18000)]),
     });
@@ -21,7 +24,7 @@ async function forwardCctv(request: Request, url: URL, origin: string, key: stri
     }
     return new Response(await response.text(), {
       status: response.status,
-      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-CCTV-Route': isTemporaryOrigin(origin) ? 'automatic' : 'fixed' },
     });
   } catch (error) {
     const code = (error as { cause?: { code?: string } })?.cause?.code;
@@ -32,11 +35,38 @@ async function forwardCctv(request: Request, url: URL, origin: string, key: stri
 
 export default async function api(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  const bridge = process.env.ITS_CCTV_BRIDGE_URL?.trim() ||
-    (url.hostname === 'forwardview.netlify.app' ? 'https://ht-macmini.taildb4256.ts.net:10000' : undefined);
   const key = process.env.ITS_API_KEY?.trim();
-  if (request.method === 'GET' && url.pathname === '/api/cctv' && bridge && key) {
-    return forwardCctv(request, url, bridge, key);
+  const production = url.hostname === 'forwardview.netlify.app';
+  if (url.pathname === '/api/cctv/register') {
+    const origin = request.headers.get('x-bridge-origin');
+    if (!production || !key || request.method !== 'POST' || !isTemporaryOrigin(origin) ||
+        !verifySignature(request.headers.get('authorization'), key, 'register', origin)) {
+      return new Response(null, { status: 403 });
+    }
+    // Validate the new route from the caller's network before switching.
+    const probe = await fetch(origin + '/api/cctv', {
+      redirect:'error', signal:AbortSignal.timeout(6000),
+    }).catch(() => null);
+    await probe?.body?.cancel();
+    if (probe?.status !== 401) return new Response(null, {status:502});
+    await getStore('forwardview-bridge').setJSON('active', { origin, expires: Date.now() + 900000 });
+    return new Response(null, { status: 204 });
+  }
+  if (request.method === 'GET' && url.pathname === '/api/cctv' && key) {
+    const fixed = process.env.ITS_CCTV_BRIDGE_URL?.trim();
+    if (fixed) return forwardCctv(request, url, fixed, key);
+    if (production) {
+      try {
+        const lease = await getStore({name:'forwardview-bridge', consistency:'strong'}).get('active', { type:'json' });
+        if (lease?.expires > Date.now() && isTemporaryOrigin(lease.origin)) {
+          return forwardCctv(request, url, lease.origin, key);
+        }
+      } catch {
+        console.warn('CCTV bridge registry unavailable');
+      }
+      // Migration only: keep the previous route until the Mac is registered.
+      return forwardCctv(request, url, 'https://ht-macmini.taildb4256.ts.net:10000', key);
+    }
   }
   let response: Response | undefined;
   let status = 500;
