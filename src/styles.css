@@ -331,8 +331,6 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .current-location { display:block; width:16px; height:16px; border-radius:50%; background:#1761e5;
   border:2px solid white; box-shadow:0 0 0 5px #2876ef38; pointer-events:none; }
 .locate.gps[aria-pressed=true] { color:white; border-color:#1761e5; background:#1761e5; }
-.heading-toggle { position: relative; }
-.heading-toggle span { position:absolute; right:calc(100% + 5px); white-space:nowrap; background:var(--panel, white); color:var(--text, #25334a); border-radius:7px; padding:6px 8px; font-size:12px; box-shadow:0 2px 8px #142b5220; }
 
 .map-videos,.cctv-road-dot { --cctv-highlight:#cbff00; }
 .cctv-road-dot,.map-video::after {

@@ -324,7 +324,8 @@ test('stationary phone compass rotates with permission and corrects landscape', 
   await page.goto('/');
   const frame=page.locator('.map-frame');
   await expect(page.locator('.current-location')).toBeVisible();
-  await page.getByRole('button',{name:'나침반 켜기'}).click();
+  await expect(page.getByRole('button',{name:/나침반/})).toHaveCount(0);
+  await page.getByRole('button',{name:'내 위치로 이동'}).click();
   await expect(page.getByText('나침반 신호 확인 중')).toBeVisible();
   const turn = (value:number)=>page.evaluate(angle=>{
     const event = new Event('deviceorientation');
@@ -340,7 +341,7 @@ test('stationary phone compass rotates with permission and corrects landscape', 
     screen.orientation.dispatchEvent(new Event('change'));
   });
   await expect(frame).toHaveAttribute('data-heading','270');
-  await page.getByRole('button',{name:'나침반 끄기'}).click();
+  await page.getByRole('button',{name:'위치 갱신 중지'}).click();
   await turn(135);
   await expect(frame).not.toHaveAttribute('data-heading');
 });

@@ -1,4 +1,4 @@
-import { Compass, Route, Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRight, Crosshair, Droplets, Globe2,
+import { Route, Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRight, Crosshair, Droplets, Globe2,
   Layers3, MapPin, Minus, PanelsTopLeft, Plus, Navigation, Search, Tally3, Video, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { areas, cameraPortal, contains, detailBounds, initialView, type Area, type Bounds, type Camera, type CameraData, type CameraView, type Config,
@@ -455,22 +455,13 @@ export default function App() {
             <button onClick={() => command('out')} aria-label="지도 축소" title="축소"><Minus size={20} /></button>
           </div>
           <button className="utility locate gps" aria-label="내 위치로 이동" aria-pressed={liveLocation.following}
+            title={compass.needsPermission ? "내 위치로 이동 및 나침반 권한 요청" : "내 위치로 이동"}
             onClick={() => {
               setAction(undefined);
               liveLocation.start();
-              if (compass.needsPermission) void compass.enable();
+              void compass.requestAccess();
             }}>
             <Navigation size={18} fill={liveLocation.following ? 'currentColor' : 'none'}/></button>
-          {liveLocation.following && <button className="utility locate gps heading-toggle"
-            aria-label={compass.heading !== undefined || compass.requested ? '나침반 끄기' : '나침반 켜기'}
-            aria-pressed={compass.heading !== undefined}
-            onClick={() => {
-              if (compass.heading !== undefined || compass.requested) compass.disable();
-              else void compass.enable();
-            }}>
-            <Compass size={19}/>
-            {compass.needsPermission && <span>나침반 켜기</span>}
-          </button>}
           {liveLocation.enabled && <button className="utility locate" aria-label="위치 갱신 중지"
             title="위치 갱신 중지" onClick={liveLocation.stop}><X size={17}/></button>}
           {localMap && config?.overview && <button className="utility locate" aria-label="전국 보기"
