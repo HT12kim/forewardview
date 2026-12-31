@@ -19,6 +19,14 @@ export function metersPerPixel({ center, zoom }: CameraView) {
   return 156543.033928 * Math.cos(center[1] * Math.PI / 180) / 2 ** zoom;
 }
 
+export function gpsFollowCenter(position: Position, zoom: number, height: number): Position {
+  const latitude = position[1] * Math.PI / 180;
+  const northing = Math.asinh(Math.tan(latitude));
+  // Move the map center north by one quarter of the viewport in Web Mercator.
+  const offset = (height / 4) * 2 * Math.PI / (256 * 2 ** zoom);
+  return [position[0], Math.atan(Math.sinh(northing + offset)) * 180 / Math.PI];
+}
+
 export function clampZoom(zoom: number) {
   return Math.max(6.5, Math.min(19.5, zoom));
 }

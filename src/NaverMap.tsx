@@ -136,7 +136,7 @@ export default function NaverMap(props: Props) {
       const coord = ([lng, lat]: Position) => new sdk.LatLng(lat, lng);
       const map = new sdk.Map(element, {
         center: coord(initial.center), zoom: useGL ? initial.zoom - zoomOffset : Math.round(initial.zoom - zoomOffset),
-        minZoom: useGL ? 5.5 : 6, maxZoom: useGL ? 19 : 20,
+        minZoom: useGL ? 5.5 : 6, maxZoom: useGL ? 19 : 20, scaleControl: false,
         ...(useGL ? { gl: true, customStyleId: style } : {}),
       });
       let lastNativeView: CameraView | undefined;

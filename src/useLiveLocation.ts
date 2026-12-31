@@ -2,11 +2,13 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import type {Position} from '../shared/model';
 
 export function useLiveLocation(visible: boolean, centerMap: (point: Position, initial: boolean) => void) {
-  const [enabled, setEnabled] = useState(false);
-  const [following, setFollowing] = useState(false);
+  const available = Boolean(navigator.geolocation);
+  const [enabled, setEnabled] = useState(available);
+  const [following, setFollowing] = useState(available);
   const [position, setPosition] = useState<Position>();
   const [message, setMessage] = useState('');
-  const follow = useRef(false);
+  const follow = useRef(available);
+  const requestedManually = useRef(false);
   const center = useRef(centerMap);
   const lastFix = useRef<Position | undefined>(undefined);
   center.current = centerMap;
@@ -17,6 +19,7 @@ export function useLiveLocation(visible: boolean, centerMap: (point: Position, i
   }, []);
 
   function start() {
+    requestedManually.current = true;
     if (!navigator.geolocation) {
       setMessage('이 환경에서는 위치를 사용할 수 없습니다.');
       return;
@@ -31,6 +34,7 @@ export function useLiveLocation(visible: boolean, centerMap: (point: Position, i
     pause();
     setEnabled(false);
     lastFix.current = undefined;
+    requestedManually.current = false;
     setPosition(undefined);
     setMessage('');
   }
@@ -56,7 +60,7 @@ export function useLiveLocation(visible: boolean, centerMap: (point: Position, i
     const watch = navigator.geolocation.watchPosition(({coords}) => {
       if (disposed) return;
       const point: Position = [coords.longitude, coords.latitude];
-      if (!point.every(Number.isFinite)) return;
+      if (!point.every(Number.isFinite) || Math.abs(point[1]) > 85.05 || Math.abs(point[0]) > 180) return;
       lastFix.current = point;
       setPosition(point);
       setMessage('');
@@ -73,7 +77,7 @@ export function useLiveLocation(visible: boolean, centerMap: (point: Position, i
         setEnabled(false);
         lastFix.current = undefined;
         setPosition(undefined);
-        setMessage('브라우저에서 위치 권한을 허용해 주세요.');
+        setMessage(requestedManually.current ? '브라우저에서 위치 권한을 허용해 주세요.' : '');
       } else {
         setMessage(lastFix.current ? '위치 신호 대기 중 · 마지막 위치 표시' : '위치 신호 대기 중');
       }

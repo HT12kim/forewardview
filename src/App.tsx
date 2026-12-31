@@ -3,7 +3,7 @@ import { Route, Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRig
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { areas, cameraPortal, contains, detailBounds, initialView, type Area, type Bounds, type Camera, type CameraData, type CameraView, type Config,
   trafficColors, type Traffic, type Feature, type Layers, type Place, type Position } from '../shared/model';
-import { clampZoom, mapWindow, metersPerPixel } from '../shared/geo';
+import { clampZoom, gpsFollowCenter, mapWindow, metersPerPixel } from '../shared/geo';
 import { clusterCameras, type CameraGroup } from './cameras';
 import type { MapAction } from '../shared/model';
 import Player, {warmHls} from './Player';
@@ -99,10 +99,25 @@ export default function App() {
   useEffect(() => {
     if (canPreview && autoplay && pageVisible) warmHls();
   }, [canPreview, autoplay, pageVisible]);
-  const liveLocation = useLiveLocation(pageVisible, (center, initial) => {
-    setView(current => current.center[0] === center[0] && current.center[1] === center[1] && !initial
-      ? current : {center, zoom:initial ? initialView.zoom : current.zoom});
+  const mapStage = useRef<HTMLElement>(null);
+  const [mapHeight, setMapHeight] = useState(0);
+  const [trackingFix, setTrackingFix] = useState<Position>();
+  useEffect(() => {
+    const element = mapStage.current!;
+    const measure = () => setMapHeight(element.clientHeight);
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const liveLocation = useLiveLocation(pageVisible, (point, initial) => {
+    setTrackingFix(point);
+    if (initial) setView(current => ({...current, zoom:initialView.zoom}));
   });
+  const tracking = liveLocation.following && liveLocation.position && trackingFix;
+  const trackingView = useMemo(() => tracking
+    ? { center:gpsFollowCenter(tracking, view.zoom, mapHeight), zoom:view.zoom }
+    : undefined, [tracking, view.zoom, mapHeight]);
   const locationStatus = liveLocation.message;
   const bounds = extent?.area === area ? extent.bounds : undefined;
   const region = bounds && mapWindow(bounds);
@@ -288,7 +303,7 @@ export default function App() {
     previewHost,previews,
     currentLocation:liveLocation.position, onDragStart:liveLocation.pause,
     pin:selection?.type==='point'?position:undefined,
-    view, groups,
+    view:trackingView ?? view, groups,
     action, onView:updateView, onBounds:updateBounds, onCamera,
     onPoint:selectPoint,
   };
@@ -386,7 +401,7 @@ export default function App() {
         </div>}
       </aside>
 
-      <section className="map-stage" aria-label="도시 지도">
+      <section className="map-stage" ref={mapStage} aria-label="도시 지도">
         {!mapConfigured ? <Suspense fallback={<div className="map-message">지도 준비 중</div>}>
             <LocalMap {...mapProps} dark={dark} layers={layers}
               features={mapFeatures} labels={geometry.data?.labels} overview={geometry.data?.overview} onFeature={selectBuilding}
@@ -413,7 +428,7 @@ export default function App() {
             title="전국 보기" onClick={() => {liveLocation.pause(); command('country');}}><Globe2 size={19} /></button>}
           <button className="utility locate" aria-label="기본 위치로 이동" title="기본 위치" onClick={() => {liveLocation.pause(); setView({ center: area.center, zoom: initialView.zoom });}}><Crosshair size={19} /></button>
         </div>
-        {localMap && <div className="map-scale"><span style={{ width: scale / metersPerPixel(view) }} />{scale >= 1000 ? `${scale/1000} km` : `${scale} m`}</div>}
+        <div className="map-scale"><span style={{ width: scale / metersPerPixel(view) }} />{scale >= 1000 ? `${scale/1000} km` : `${scale} m`}</div>
         <div className="mobile-map-actions above-credits">
           <button className="utility" onClick={() => setMobilePanel(mobilePanel === 'layers' ? null : 'layers')}><Layers3 size={17} />레이어·CCTV</button>
           {selection && <button className="utility" onClick={() => setMobilePanel(mobilePanel === 'detail' ? null : 'detail')}><PanelsTopLeft size={17} />상세</button>}
