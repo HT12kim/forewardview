@@ -1,4 +1,4 @@
-import { Route, Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRight, Crosshair, Droplets, Globe2,
+import { Compass, Route, Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRight, Crosshair, Droplets, Globe2,
   Layers3, MapPin, Minus, PanelsTopLeft, Plus, Navigation, Search, Tally3, Video, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { areas, cameraPortal, contains, detailBounds, initialView, type Area, type Bounds, type Camera, type CameraData, type CameraView, type Config,
@@ -11,6 +11,7 @@ import {cctvWindow} from './cctvWindow';
 import NaverMap, { mapConfigured } from './NaverMap';
 import { MapVideos, useMapVideos } from './MapVideos';
 import {useLiveLocation} from './useLiveLocation';
+import {useCompass} from './useCompass';
 import { fetchCameras, request, useRegion, useMapRegion } from './useRegion';
 
 const LocalMap = lazy(() => import('./LocalMap'));
@@ -116,19 +117,21 @@ export default function App() {
     if (initial) setView(current => ({...current, zoom:initialView.zoom}));
   });
   const tracking = liveLocation.following && liveLocation.position && trackingFix;
-  const heading = tracking ? tracking.heading ?? 0 : 0;
+  const compass = useCompass(pageVisible && liveLocation.following);
+  const course = compass.heading ?? (tracking ? tracking.heading : undefined);
+  const heading = course ?? 0;
   const {width:mapWidth,height:mapHeight} = mapSize;
   const trackingView = useMemo(() => tracking
     ? { center:gpsFollowCenter(tracking.point, view.zoom, mapHeight, heading), zoom:view.zoom }
     : undefined, [tracking, view.zoom, mapHeight, heading]);
-  const locationStatus = liveLocation.message;
+  const locationStatus = liveLocation.message || (liveLocation.following && compass.message);
   const bounds = useMemo<Bounds | undefined>(() => {
-    if (!heading || !mapWidth || !mapHeight) return extent?.area === area ? extent.bounds : undefined;
+    if (course === undefined || !mapWidth || !mapHeight) return extent?.area === area ? extent.bounds : undefined;
     const corners = [-1,1].flatMap(x => [-1,1].map(y => mapOffsetPosition(view,
       rotateMapOffset([x * mapWidth / 2,y * mapHeight / 2], heading))));
     return [Math.min(...corners.map(p=>p[0])),Math.min(...corners.map(p=>p[1])),
       Math.max(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[1]))];
-  }, [extent, area, heading, mapWidth, mapHeight, view]);
+  }, [extent, area, course, heading, mapWidth, mapHeight, view]);
   const region = bounds && mapWindow(bounds);
   const wide = !!region?.wide && localMap;
   const cctvBounds = bounds && cctvWindow(bounds);
@@ -328,7 +331,7 @@ export default function App() {
     },
   };
   const frameSize = Math.ceil(Math.hypot(mapWidth,mapHeight)) + 2;
-  const rotationStyle = heading ? {
+  const rotationStyle = course !== undefined ? {
     '--map-angle': `${-heading}deg`,
     '--map-frame-size': `${frameSize}px`,
     '--map-frame-bottom': `${(frameSize - mapHeight) / 2}px`,
@@ -429,7 +432,7 @@ export default function App() {
       </aside>
 
       <section className="map-stage" ref={mapStage} aria-label="도시 지도" style={rotationStyle}>
-        <div className="map-frame" data-heading={heading || undefined} onPointerUpCapture={event => {
+        <div className="map-frame" data-heading={course} onPointerUpCapture={event => {
           const rect = mapStage.current!.getBoundingClientRect();
           lastMapPointer.current = [event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2];
         }}>
@@ -452,8 +455,22 @@ export default function App() {
             <button onClick={() => command('out')} aria-label="지도 축소" title="축소"><Minus size={20} /></button>
           </div>
           <button className="utility locate gps" aria-label="내 위치로 이동" aria-pressed={liveLocation.following}
-            onClick={() => { setAction(undefined); liveLocation.start(); }}>
+            onClick={() => {
+              setAction(undefined);
+              liveLocation.start();
+              if (compass.needsPermission) void compass.enable();
+            }}>
             <Navigation size={18} fill={liveLocation.following ? 'currentColor' : 'none'}/></button>
+          {liveLocation.following && <button className="utility locate gps heading-toggle"
+            aria-label={compass.heading !== undefined || compass.requested ? '나침반 끄기' : '나침반 켜기'}
+            aria-pressed={compass.heading !== undefined}
+            onClick={() => {
+              if (compass.heading !== undefined || compass.requested) compass.disable();
+              else void compass.enable();
+            }}>
+            <Compass size={19}/>
+            {compass.needsPermission && <span>나침반 켜기</span>}
+          </button>}
           {liveLocation.enabled && <button className="utility locate" aria-label="위치 갱신 중지"
             title="위치 갱신 중지" onClick={liveLocation.stop}><X size={17}/></button>}
           {localMap && config?.overview && <button className="utility locate" aria-label="전국 보기"

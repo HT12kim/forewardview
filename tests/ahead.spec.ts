@@ -68,7 +68,7 @@ test('live position follows GPS without replacing a visible CCTV video', async (
   await page.goto('/');
   const locate = page.getByRole('button',{name:'내 위치로 이동'});
   const marker = page.locator('.current-location');
-  const map = page.locator('.map-canvas');
+  const map = page.locator('.map-stage');
   async function markerHeightRatio() {
     const bounds = (await map.boundingBox())!;
     const point = (await marker.boundingBox())!;
@@ -84,7 +84,7 @@ test('live position follows GPS without replacing a visible CCTV video', async (
   await expect(page.locator('.footer-center')).not.toHaveText(initialCenter!);
   await expect.poll(markerHeightRatio).toBeCloseTo(.75, 2);
   expect(await video!.evaluate(el=>el===document.querySelector('.map-video video'))).toBe(true);
-  const bounds = (await page.locator('.map-canvas').boundingBox())!;
+  const bounds = (await map.boundingBox())!;
   const x = bounds.x + bounds.width * .25;
   const y = bounds.y + bounds.height * .68;
   await page.mouse.move(x,y);
@@ -312,4 +312,49 @@ test('low national route captions need arrows and unknown feeds show a reason', 
   await expect(card('no-arrow')).toContainText('방향 미확인 · 지명 판독 실패');
   await expect(card('conflict')).toContainText('방향 미확인 · 방향 충돌');
   await expect(page.locator('.camera-sector')).toHaveCount(1);
+});
+
+test('stationary phone compass rotates with permission and corrects landscape', async ({page,context})=>{
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({longitude:126.97839,latitude:37.56661,accuracy:5});
+  await page.addInitScript(()=>{
+    Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:async()=> 'granted'});
+    Object.defineProperty(screen.orientation,'angle',{configurable:true,value:0});
+  });
+  await page.goto('/');
+  const frame=page.locator('.map-frame');
+  await expect(page.locator('.current-location')).toBeVisible();
+  await page.getByRole('button',{name:'나침반 켜기'}).click();
+  await expect(page.getByText('나침반 신호 확인 중')).toBeVisible();
+  const turn = (value:number)=>page.evaluate(angle=>{
+    const event = new Event('deviceorientation');
+    Object.defineProperty(event,'webkitCompassHeading',{value:angle});
+    window.dispatchEvent(event);
+  },value);
+  await turn(90);
+  await expect(frame).toHaveAttribute('data-heading','90');
+  await turn(180);
+  await expect(frame).toHaveAttribute('data-heading','180');
+  await page.evaluate(()=>{
+    Object.defineProperty(screen.orientation,'angle',{value:90});
+    screen.orientation.dispatchEvent(new Event('change'));
+  });
+  await expect(frame).toHaveAttribute('data-heading','270');
+  await page.getByRole('button',{name:'나침반 끄기'}).click();
+  await turn(135);
+  await expect(frame).not.toHaveAttribute('data-heading');
+});
+
+test('absolute device orientation works without GPS motion and ignores relative alpha', async ({page,context})=>{
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({longitude:126.97839,latitude:37.56661,accuracy:5});
+  await page.addInitScript(()=>Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:undefined}));
+  await page.goto('/');
+  await expect(page.locator('.current-location')).toBeVisible();
+  const frame=page.locator('.map-frame');
+  await page.evaluate(()=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute',{alpha:315,absolute:true})));
+  await expect(frame).toHaveAttribute('data-heading','45');
+  await page.evaluate(()=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha:240})));
+  await page.waitForTimeout(200);
+  await expect(frame).toHaveAttribute('data-heading','45');
 });
