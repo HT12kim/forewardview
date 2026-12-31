@@ -19,12 +19,35 @@ export function metersPerPixel({ center, zoom }: CameraView) {
   return 156543.033928 * Math.cos(center[1] * Math.PI / 180) / 2 ** zoom;
 }
 
-export function gpsFollowCenter(position: Position, zoom: number, height: number): Position {
-  const latitude = position[1] * Math.PI / 180;
-  const northing = Math.asinh(Math.tan(latitude));
-  // Move the map center north by one quarter of the viewport in Web Mercator.
-  const offset = (height / 4) * 2 * Math.PI / (256 * 2 ** zoom);
-  return [position[0], Math.atan(Math.sinh(northing + offset)) * 180 / Math.PI];
+const radians = Math.PI / 180;
+const mercatorY = (latitude: number) => Math.asinh(Math.tan(latitude * radians));
+
+export function rotateMapOffset([x,y]: Position, degrees: number): Position {
+  const angle = degrees * radians;
+  return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+}
+
+export function mapOffsetPosition({center, zoom}: CameraView, [x,y]: Position): Position {
+  const world = 256 * 2 ** zoom;
+  return [center[0] + x * 360 / world,
+    Math.atan(Math.sinh(mercatorY(center[1]) - y * 2 * Math.PI / world)) / radians];
+}
+
+export function mapPositionOffset({center, zoom}: CameraView, position: Position): Position {
+  const world = 256 * 2 ** zoom;
+  return [(position[0] - center[0]) * world / 360,
+    (mercatorY(center[1]) - mercatorY(position[1])) * world / (2 * Math.PI)];
+}
+
+export function gpsFollowCenter(position: Position, zoom: number, height: number, heading = 0): Position {
+  return mapOffsetPosition({center:position,zoom}, rotateMapOffset([0,-height / 4], heading));
+}
+
+export function gpsCourse(from: Position, to: Position, minimumDistance: number) {
+  const east = (to[0] - from[0]) * Math.cos((from[1] + to[1]) * radians / 2);
+  const north = to[1] - from[1];
+  if (Math.hypot(east,north) * 111_195 < minimumDistance) return undefined;
+  return (Math.atan2(east,north) / radians + 360) % 360;
 }
 
 export function clampZoom(zoom: number) {

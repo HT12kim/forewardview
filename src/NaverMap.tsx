@@ -1,7 +1,7 @@
 import { positionVideos,watchSectors,type PreviewProps } from './MapVideos';
 import { useEffect, useRef, useState } from 'react';
 import {type Bounds,type CameraView,type Position } from '../shared/model';
-import { clampZoom, localProjection, metersPerPixel } from '../shared/geo';
+import { clampZoom } from '../shared/geo';
 import type { CameraGroup } from './cameras';
 import type { MapAction } from '../shared/model';
 
@@ -132,7 +132,7 @@ export default function NaverMap(props: Props) {
     loadMap().then(sdk => {
       if (cancelled) return;
       const initial = latest.current.view;
-      let zoomOffset = useGL ? 1 : 0;
+      const zoomOffset = useGL ? 1 : 0;
       const coord = ([lng, lat]: Position) => new sdk.LatLng(lat, lng);
       const map = new sdk.Map(element, {
         center: coord(initial.center), zoom: useGL ? initial.zoom - zoomOffset : Math.round(initial.zoom - zoomOffset),
@@ -150,21 +150,11 @@ export default function NaverMap(props: Props) {
       const idle = sdk.Event.addListener(map, 'idle', () => {
         const current = map.getCenter();
         const center: Position = [current.lng(), current.lat()];
-        const width = element.clientWidth;
         const bounds = map.getBounds();
-        const local = localProjection(center);
-        if (width > 10 && bounds) {
+        if (bounds) {
           const sw = bounds.getSW();
           const ne = bounds.getNE();
           latest.current.onBounds([sw.lng(), sw.lat(), ne.lng(), ne.lat()]);
-          const [left] = local.forward([bounds.getSW().lng(), center[1]]);
-          const [right] = local.forward([bounds.getNE().lng(), center[1]]);
-          const scale = (right - left) / width;
-          if (Number.isFinite(scale) && scale > 0) {
-            const estimated = Math.log2(metersPerPixel({ center, zoom: 0 }) / scale);
-            const offset = estimated - map.getZoom();
-            if (Math.abs(offset) < 2) zoomOffset = Math.round(offset);
-          }
         }
         const next = { center, zoom: clampZoom(map.getZoom() + zoomOffset) };
         lastNativeView = next;
@@ -242,7 +232,7 @@ export default function NaverMap(props: Props) {
           const box = dot?.getBoundingClientRect();
           if (!box?.width) return [NaN,NaN];
           return [box.left+box.width/2-origin.left, box.top+box.height/2-origin.top];
-        });
+        },props.heading);
       });
     }
     const events = ['center_changed','bounds_changed','zoom_changed','drag','dragend','idle'];
@@ -259,7 +249,7 @@ export default function NaverMap(props: Props) {
       markers.forEach(marker=>marker.setMap(null));
       delete host.dataset.nativePins;
     };
-  },[ready,props.previews,props.previewHost]);
+  },[ready,props.previews,props.previewHost,props.heading]);
   useEffect(() => {
     if (!instance.current || !action || (action.type !== 'in' && action.type !== 'out')) return;
     const { map } = instance.current;

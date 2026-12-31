@@ -86,7 +86,7 @@ export default function CameraDirection({source,origin,north,directions,ends,med
   const label=destination.right ? destination.right+' 방면 추정' : destination.left+' 반대쪽 추정';
   return <>
     <svg className="camera-sector" data-bearing={bearing} viewBox="-64 -64 128 128" aria-hidden="true"
-      style={{transform:'translate(-50%,-50%) rotate('+bearing+'deg)'}}>
+      style={{transform:'translate(-50%,-50%) rotate('+bearing+'deg) rotate(var(--map-angle, 0deg))'}}>
       <path d="M0 0 L-31 -53.7 A62 62 0 0 1 31 -53.7 Z" fill="#ff142e" fillOpacity=".31" stroke="#d50926" strokeWidth="1.5"/>
       <path d="M-6 -45 L0 -52 L6 -45" fill="none" stroke="#fff" strokeWidth="5"/>
       <path d="M-6 -45 L0 -52 L6 -45" fill="none" stroke="#cd0022" strokeWidth="2.5"/>

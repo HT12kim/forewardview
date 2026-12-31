@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { trafficColors, type Bounds, type CameraView, type Position, type Traffic } from '../shared/model';
 import type { CameraGroup } from './cameras';
 import type { MapAction } from '../shared/model';
+import { rotateMapOffset } from '../shared/geo';
 
 import {drawBase,latLng,type LocalLayers} from './LocalLayers';
 
@@ -55,15 +56,18 @@ export default function LocalMap(props: Props) {
   useEffect(()=>{
     const map=ref.current!;
     if (!props.previews.length) return;
-    const place=()=>positionVideos(props.previewHost.current,position=>{
+    const host = props.previewHost.current;
+    const place=()=>positionVideos(host,position=>{
       const pixel=map.latLngToContainerPoint(latLng(position));
-      return [pixel.x,pixel.y];
-    });
+      const size=map.getSize();
+      const [x,y]=rotateMapOffset([pixel.x-size.x/2,pixel.y-size.y/2],-props.heading);
+      return [x+(host?.clientWidth ?? size.x)/2,y+(host?.clientHeight ?? size.y)/2];
+    },props.heading);
     map.on('move zoom resize',place);
     const unwatch=watchSectors(props.previewHost.current,place);
     place();
     return ()=>{unwatch();map.off('move zoom resize',place);};
-  },[props.previews,props.previewHost]);
+  },[props.previews,props.previewHost,props.heading]);
   useEffect(()=>{
     if (action?.type==='country') ref.current?.fitBounds([[33,124.6],[38.9,130.7]]);
     if (action?.type==='in') ref.current?.zoomIn();

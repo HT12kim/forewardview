@@ -7,6 +7,7 @@ import Player from './Player';
 export type PreviewProps = {
   previewHost:RefObject<HTMLDivElement|null>;
   previews:Camera[];
+  heading:number;
 };
 
 export function useMapVideos(cameras:Camera[],center:Position,
@@ -24,7 +25,7 @@ export function useMapVideos(cameras:Camera[],center:Position,
 
 }
 
-export function MapVideos({previewHost,previews,onSelect}:PreviewProps & {
+export function MapVideos({previewHost,previews,onSelect}:Omit<PreviewProps,'heading'> & {
   onSelect(camera:Camera):void;
 }) {
   return <div className="map-videos" ref={previewHost}>
@@ -49,7 +50,7 @@ export function watchSectors(host:HTMLDivElement|null,place:()=>void) {
 }
 
 // Keep the video DOM node alive while the map moves. Test nearby placements before overlapping a feed.
-export function positionVideos(host:HTMLDivElement|null,project:(point:Position)=>Position) {
+export function positionVideos(host:HTMLDivElement|null,project:(point:Position)=>Position,heading:number) {
   if (!host?.childElementCount) return;
   const w=host.clientWidth,h=host.clientHeight;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -71,7 +72,7 @@ export function positionVideos(host:HTMLDivElement|null,project:(point:Position)
     if (bearing===undefined) return;
     const [x,y]=pins[index];
     for (const offset of [-28,0,28]) {
-      const angle=(Number(bearing)+offset)*Math.PI/180;
+      const angle=(Number(bearing)+offset-heading)*Math.PI/180;
       for (const radius of [26,50,62]) {
         sectorPoints.push([x+radius*Math.sin(angle),y-radius*Math.cos(angle)]);
       }

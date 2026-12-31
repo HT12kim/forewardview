@@ -106,6 +106,41 @@ test('live position follows GPS without replacing a visible CCTV video', async (
   await expect(marker).toHaveCount(0);
 });
 
+test('GPS course turns the map while keeping location and CCTV anchored', async ({page,context}) => {
+  await context.grantPermissions(['geolocation']);
+  const first = { longitude:126.97839, latitude:37.56661, accuracy:5 };
+  await context.setGeolocation(first);
+  await page.route('**/api/config',r=>r.fulfill({json:{cctv:true,embed:true}}));
+  await page.route('**/api/cctv?**',r=>r.fulfill({json:{source:'its',cameras:[
+    {id:'east',name:'동쪽 CCTV',position:[126.98139,37.56661],kind:'video',url:'/heading.webm'},
+  ]}}));
+  await page.route('**/heading.webm',r=>r.fulfill({path:resolve('tests/fixtures/synthetic-car.webm'),contentType:'video/webm'}));
+  await page.goto('/');
+  const marker = page.locator('.current-location');
+  const stage = page.locator('.map-stage');
+  await expect(marker).toBeVisible();
+  await context.setGeolocation({...first,longitude:126.97939});
+  const frame=page.locator('.map-frame');
+  await expect(frame).toHaveAttribute('data-heading','90');
+  await expect.poll(async()=>{
+    const pin=(await marker.boundingBox())!, map=(await stage.boundingBox())!;
+    return (pin.y+pin.height/2-map.y)/map.height;
+  }).toBeCloseTo(.75,2);
+  const card = page.getByRole('button',{name:'동쪽 CCTV 영상 확대'});
+  await expect(card.locator('video')).toBeVisible();
+  await expect.poll(async()=>{
+    const point = await card.evaluate(el => el.getBoundingClientRect().top +
+      parseFloat((el as HTMLElement).style.getPropertyValue('--pin-y')));
+    return point < (await marker.boundingBox())!.y;
+  }).toBe(true);
+  await context.setGeolocation({...first,longitude:126.97940});
+  await expect(frame).toHaveAttribute('data-heading','90');
+  await context.setGeolocation({...first,longitude:126.97939,latitude:37.564});
+  await expect(frame).toHaveAttribute('data-heading','180');
+  await page.getByRole('button',{name:'위치 갱신 중지'}).click();
+  await expect(frame).not.toHaveAttribute('data-heading');
+});
+
 const labels={
     '인천':'M5 10 Q5 3 11 3 T17 10 Q17 17 11 17 T5 10 M25 2 V24 M7 23 V30 H27 M41 2 H51 M38 8 H54 M46 8 V13 L38 20 M46 13 L53 20 M60 1 V24 M55 13 H60 M42 23 V30 H62',
     '강릉':'M4 4 H16 Q16 12 5 17 M24 1 V19 M24 11 H30 M8 26 Q8 21 16 21 T25 26 Q25 31 16 31 T8 26 M41 3 H60 V8 H42 V13 H62 M38 19 H64 M42 27 Q42 23 52 23 T61 27 Q61 31 52 31 T42 27',

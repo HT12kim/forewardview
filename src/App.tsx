@@ -1,9 +1,9 @@
 import { Route, Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRight, Crosshair, Droplets, Globe2,
   Layers3, MapPin, Minus, PanelsTopLeft, Plus, Navigation, Search, Tally3, Video, X } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { areas, cameraPortal, contains, detailBounds, initialView, type Area, type Bounds, type Camera, type CameraData, type CameraView, type Config,
   trafficColors, type Traffic, type Feature, type Layers, type Place, type Position } from '../shared/model';
-import { clampZoom, gpsFollowCenter, mapWindow, metersPerPixel } from '../shared/geo';
+import { clampZoom, gpsFollowCenter, mapOffsetPosition, mapPositionOffset, mapWindow, metersPerPixel, rotateMapOffset } from '../shared/geo';
 import { clusterCameras, type CameraGroup } from './cameras';
 import type { MapAction } from '../shared/model';
 import Player, {warmHls} from './Player';
@@ -100,26 +100,35 @@ export default function App() {
     if (canPreview && autoplay && pageVisible) warmHls();
   }, [canPreview, autoplay, pageVisible]);
   const mapStage = useRef<HTMLElement>(null);
-  const [mapHeight, setMapHeight] = useState(0);
-  const [trackingFix, setTrackingFix] = useState<Position>();
+  const [mapSize, setMapSize] = useState({width:0,height:0});
+  const [trackingFix, setTrackingFix] = useState<{point:Position; heading?:number}>();
+  const lastMapPointer = useRef<Position | undefined>(undefined);
   useEffect(() => {
     const element = mapStage.current!;
-    const measure = () => setMapHeight(element.clientHeight);
+    const measure = () => setMapSize({width:element.clientWidth,height:element.clientHeight});
     const observer = new ResizeObserver(measure);
     measure();
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const liveLocation = useLiveLocation(pageVisible, (point, initial) => {
-    setTrackingFix(point);
+  const liveLocation = useLiveLocation(pageVisible, (fix, initial) => {
+    setTrackingFix(fix);
     if (initial) setView(current => ({...current, zoom:initialView.zoom}));
   });
   const tracking = liveLocation.following && liveLocation.position && trackingFix;
+  const heading = tracking ? tracking.heading ?? 0 : 0;
+  const {width:mapWidth,height:mapHeight} = mapSize;
   const trackingView = useMemo(() => tracking
-    ? { center:gpsFollowCenter(tracking, view.zoom, mapHeight), zoom:view.zoom }
-    : undefined, [tracking, view.zoom, mapHeight]);
+    ? { center:gpsFollowCenter(tracking.point, view.zoom, mapHeight, heading), zoom:view.zoom }
+    : undefined, [tracking, view.zoom, mapHeight, heading]);
   const locationStatus = liveLocation.message;
-  const bounds = extent?.area === area ? extent.bounds : undefined;
+  const bounds = useMemo<Bounds | undefined>(() => {
+    if (!heading || !mapWidth || !mapHeight) return extent?.area === area ? extent.bounds : undefined;
+    const corners = [-1,1].flatMap(x => [-1,1].map(y => mapOffsetPosition(view,
+      rotateMapOffset([x * mapWidth / 2,y * mapHeight / 2], heading))));
+    return [Math.min(...corners.map(p=>p[0])),Math.min(...corners.map(p=>p[1])),
+      Math.max(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[1]))];
+  }, [extent, area, heading, mapWidth, mapHeight, view]);
   const region = bounds && mapWindow(bounds);
   const wide = !!region?.wide && localMap;
   const cctvBounds = bounds && cctvWindow(bounds);
@@ -161,8 +170,15 @@ export default function App() {
   }, [cctv.data]);
   const cameras = useMemo(() => {
     const candidates = cctv.data?.cameras ?? trial?.cameras ?? EMPTY_CAMERAS;
-    return bounds ? candidates.filter(camera => contains(bounds, camera.roadPosition ?? camera.position)) : candidates;
-  }, [bounds, trial, cctv.data]);
+    if (!bounds) return candidates;
+    return candidates.filter(camera => {
+      const point = camera.roadPosition ?? camera.position;
+      if (!contains(bounds,point)) return false;
+      if (!heading) return true;
+      const [x,y] = rotateMapOffset(mapPositionOffset(view,point),-heading);
+      return Math.abs(x) <= mapWidth / 2 && Math.abs(y) <= mapHeight / 2;
+    });
+  }, [bounds, trial, cctv.data, heading, view, mapWidth, mapHeight]);
   const cctvStatus = configError || (!layers.cctv ? 'CCTV 꺼짐' : trial ? 'ITS 시험 응답'
     : !config ? '연결 확인 중' : !config.cctv ? 'ITS 키 미설정'
     : bounds && !cctvBounds ? '확대하면 CCTV 조회' : cctv.errorCode === 'ITS_QUOTA' ? 'ITS 월간 한도 초과' : cctv.error ? 'ITS 조회 오류' : cctv.loading ? 'ITS 갱신 중' : cctv.data?.warning || (cctv.data ? 'ITS 목록 수신' : 'ITS 대기 중'));
@@ -300,13 +316,24 @@ export default function App() {
   const groups = useMemo(() => layers.cctv ? clusterCameras(cameras.filter(c=>!previews.includes(c)), view, selectedCamera?.id) : [],
     [layers.cctv, cameras, previews, view, selectedCamera?.id]);
   const mapProps = {
-    previewHost,previews,
+    previewHost,previews,heading,
     currentLocation:liveLocation.position, onDragStart:liveLocation.pause,
     pin:selection?.type==='point'?position:undefined,
     view:trackingView ?? view, groups,
     action, onView:updateView, onBounds:updateBounds, onCamera,
-    onPoint:selectPoint,
+    onPoint:(point:Position) => {
+      const pixel = lastMapPointer.current;
+      lastMapPointer.current = undefined;
+      selectPoint(heading && pixel ? mapOffsetPosition(view,rotateMapOffset(pixel,heading)) : point);
+    },
   };
+  const frameSize = Math.ceil(Math.hypot(mapWidth,mapHeight)) + 2;
+  const rotationStyle = heading ? {
+    '--map-angle': `${-heading}deg`,
+    '--map-frame-size': `${frameSize}px`,
+    '--map-frame-bottom': `${(frameSize - mapHeight) / 2}px`,
+    '--map-frame-side': `${(frameSize - mapWidth) / 2}px`,
+  } as CSSProperties : undefined;
   const mapNotice = geometry.error || (geometry.loading ? '지도 불러오는 중'
     : geometry.data?.limited ? '표시 영역 일부에만 OSM 스냅샷이 있습니다.'
     : geometry.data?.overview ? (mapFeatures.length || geometry.data.overview.lines.some(lines => lines.length) ? '' : '이 범위에 표시할 주요 도로가 없습니다. 확대해 보세요.')
@@ -401,13 +428,18 @@ export default function App() {
         </div>}
       </aside>
 
-      <section className="map-stage" ref={mapStage} aria-label="도시 지도">
-        {!mapConfigured ? <Suspense fallback={<div className="map-message">지도 준비 중</div>}>
+      <section className="map-stage" ref={mapStage} aria-label="도시 지도" style={rotationStyle}>
+        <div className="map-frame" data-heading={heading || undefined} onPointerUpCapture={event => {
+          const rect = mapStage.current!.getBoundingClientRect();
+          lastMapPointer.current = [event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2];
+        }}>
+          {!mapConfigured ? <Suspense fallback={<div className="map-message">지도 준비 중</div>}>
             <LocalMap {...mapProps} dark={dark} layers={layers}
               features={mapFeatures} labels={geometry.data?.labels} overview={geometry.data?.overview} onFeature={selectBuilding}
               traffic={showFlow ? flow.data : undefined}/>
           </Suspense>
-          : <NaverMap dark={dark} traffic={layers.traffic} {...mapProps} selected={selectedCamera?.id} />}
+            : <NaverMap dark={dark} traffic={layers.traffic} {...mapProps} selected={selectedCamera?.id} />}
+        </div>
         <MapVideos previewHost={previewHost} previews={previews} onSelect={selectCamera}/>
         {showFlow && <div className="flow-badge">{flowError || (flow.loading ? '교통정보 조회 중' :
           flow.data?.updatedAt ? <span className="flow-key">{['원활','서행','정체'].map((name,i) =>
