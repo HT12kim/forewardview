@@ -39,8 +39,10 @@ export function mapPositionOffset({center, zoom}: CameraView, position: Position
     (mercatorY(center[1]) - mercatorY(position[1])) * world / (2 * Math.PI)];
 }
 
+export const locationHeightRatio = .9;
+
 export function gpsFollowCenter(position: Position, zoom: number, height: number, heading = 0): Position {
-  return mapOffsetPosition({center:position,zoom}, rotateMapOffset([0,-height / 4], heading));
+  return mapOffsetPosition({center:position,zoom}, rotateMapOffset([0,height * (.5 - locationHeightRatio)], heading));
 }
 
 export function gpsCourse(from: Position, to: Position, minimumDistance: number) {

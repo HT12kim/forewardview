@@ -1,6 +1,6 @@
 import { useMemo, type RefObject } from 'react';
 import type { Camera, Position } from '../shared/model';
-import { localProjection } from '../shared/geo';
+import { localProjection, locationHeightRatio } from '../shared/geo';
 import {moveVideo,stopVideoLink} from './videoLink';
 import Player from './Player';
 
@@ -10,19 +10,19 @@ export type PreviewProps = {
   heading:number;
 };
 
-export function useMapVideos(cameras:Camera[],center:Position,
-  enabled:boolean,panel?:Camera) {
+export function useMapVideos(cameras:Camera[], center:Position|undefined, enabled:boolean, panel?:Camera) {
   return useMemo(()=>{
     if (!enabled) return [];
-    const local = localProjection(center);
-    return cameras.filter(c=>c.url && c.kind!=='unknown' && c.id!==panel?.id &&
-      !(location.protocol==='https:' && c.url.startsWith('http:')))
-      .map(camera=>({camera,distance:Math.hypot(...local.forward(camera.roadPosition ?? camera.position))}))
-      .sort((a,b)=>a.distance-b.distance)
-      .slice(0, panel ? 2 : 3)
-      .map(({camera})=>camera);
+    const playable = cameras.filter(c=>c.url && c.kind!=='unknown' && c.id!==panel?.id &&
+      !(location.protocol==='https:' && c.url.startsWith('http:')));
+    // Follow mode already supplies cameras in driving order.
+    if (center) {
+      const local = localProjection(center);
+      const distance = (camera:Camera)=>Math.hypot(...local.forward(camera.roadPosition ?? camera.position));
+      playable.sort((a,b)=>distance(a)-distance(b));
+    }
+    return playable.slice(0, panel ? 2 : 3);
   },[enabled,cameras,center,panel]);
-
 }
 
 export function MapVideos({previewHost,previews,onSelect}:Omit<PreviewProps,'heading'> & {
@@ -54,6 +54,7 @@ export function positionVideos(host:HTMLDivElement|null,project:(point:Position)
   if (!host?.childElementCount) return;
   const w=host.clientWidth,h=host.clientHeight;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tracking = host.parentElement?.querySelector('.current-location');
   const toolbar=host.parentElement?.querySelector<HTMLElement>('.map-controls');
   const toolbarLeft=toolbar ? toolbar.offsetLeft-5 : w;
   const toolbarEnd=toolbar ? toolbar.offsetTop+toolbar.offsetHeight+5 : 0;
@@ -98,7 +99,7 @@ export function positionVideos(host:HTMLDivElement|null,project:(point:Position)
       const t=Math.round(Math.max(5,Math.min(h-height-35,rawY)));
       const overlap=occupied.reduce((sum,[a,b])=>sum+Math.max(0,width+5-Math.abs(l-a))*Math.max(0,height+21-Math.abs(t-b)),0);
       const covers=([px,py]:Position)=>px>=l-9 && px<=l+width+9 && py>=t-9 && py<=t+height+19;
-      const blocked=pins.some(covers) ? 5000:0;
+      const blocked=pins.some(covers) || (tracking && covers([w/2,h*locationHeightRatio])) ? 5000:0;
       const obscured=sectorPoints.reduce((cost,p)=>cost+(covers(p)?220:0),0);
       const controls=Math.max(0,l+width-toolbarLeft)*Math.max(0,Math.min(t+height,toolbarEnd)-t);
       const bottom=w<900 ? Math.max(0,t+height-h+102)*Math.max(0,l+width-w+124):0;

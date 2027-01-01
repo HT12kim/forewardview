@@ -65,3 +65,8 @@ node --import tsx server/import-osm.ts raw.json data/seoul.json
 
 - NAVER 일반 지도에서 공식 [OverlayType](https://navermaps.github.io/maps.js.ncp/docs/tutorial-StyleMap-2-Custom-OverlayType.html)의 배경·도로·대중교통 요소를 사용하고, 회전 중 지명은 화면 좌표로 따로 배치합니다.
 - `data/place-names/*.json`은 © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 조건의 파생 데이터입니다. `python3 scripts/export-labels.py`가 대한민국 OSM 색인인 overview.sqlite, labels.sqlite, korea.sqlite에서 표시 배율, 분류, 명칭, 경도, 위도를 추려 지역별로 생성합니다. 도로명 위치는 도로 선분의 중간 정점을 대표점으로 쓰고, 같은 구역의 중복 명칭은 생략합니다.
+
+## 전방 CCTV 도로 판별
+
+- © OpenStreetMap contributors, ODbL 1.0. `scripts/export-forward-roads.py`는 `server/build-highways.py`가 만든 highways.sqlite에서 고속도로와 국도 중 방향이 확인된 도로의 연결 구간, 도로명, 좌표, 누적 거리를 추출해 `data/forward-roads`에 지역별로 저장합니다. 브라우저에서 해당 지역 도로와 GPS를 대조합니다.
+- 35m 이내에서 진행 방향 차이가 45° 이내인 도로를 찾고 연결 구간이 모호하면 자동 재생을 보류합니다. 분기가 끊긴 곳, 양방향이 하나의 선으로 기록된 국도, 도로망에 없는 길은 전방 판별이 제한됩니다.

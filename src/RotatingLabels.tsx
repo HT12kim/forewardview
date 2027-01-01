@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { mapPositionOffset, rotateMapOffset } from '../shared/geo';
+import { locationHeightRatio, mapPositionOffset, rotateMapOffset } from '../shared/geo';
 import type { Bounds, CameraView, PlaceLabel } from '../shared/model';
 
 type Row = [minZoom:number, kind:PlaceLabel['kind'], name:string, longitude:number, latitude:number];
@@ -43,7 +43,7 @@ function layout(rows:Row[], {view,heading,width,height,bounds}:Props) {
     if (x+halfWidth>width-62 && y<204) continue;
     if (x-halfWidth<144 && y>height-138 && y<height-38) continue;
     if (width<900 && x+halfWidth>width-140 && y>height-114) continue;
-    if (Math.abs(dx)<halfWidth+12 && Math.abs(y-height*.75)<22) continue;
+    if (Math.abs(dx)<halfWidth+12 && Math.abs(y-height*locationHeightRatio)<22) continue;
     if (placed.some(p=>Math.abs(p.y-y)<30 && Math.abs(p.x-x)<halfWidth+p.halfWidth+10)) continue;
     names.add(name);
     placed.push({name,kind,x,y,halfWidth});

@@ -1,9 +1,9 @@
+import {testRoad} from './forwardFixture';
 import {test,expect} from '@playwright/test';
 import {resolve} from 'node:path';
 
-test('viewport CCTV plays with GPS available and excludes cameras outside the map', async ({page, context, isMobile}) => {
-  await context.grantPermissions(['geolocation']);
-  await context.setGeolocation({longitude:126.9783882,latitude:37.565,accuracy:5});
+test('viewport CCTV plays in browsing mode and excludes cameras outside the map', async ({page, isMobile}) => {
+
   await page.route('**/api/config',r=>r.fulfill({json:{traffic:true,cctv:true,embed:true}}));
   await page.route('**/api/traffic?**',r=>r.fulfill({json:{lines:[]}}));
   let aheadCalls=0;
@@ -37,7 +37,7 @@ test('viewport CCTV plays with GPS available and excludes cameras outside the ma
   }));
   await expect.poll(async ()=>(await offset()).x).toBeLessThan(-10);
   expect(Math.abs((await offset()).y)).toBeLessThanOrEqual(1);
-  const box = (await page.locator('.map-canvas').boundingBox())!;
+  const box = (await page.locator('.map-stage').boundingBox())!;
   const y = box.y + box.height*.65;
   await page.mouse.move(box.x+25,y);
   await page.mouse.down();
@@ -59,11 +59,16 @@ test('viewport CCTV plays with GPS available and excludes cameras outside the ma
 test('live position follows GPS without replacing a visible CCTV video', async ({page, context, isMobile}) => {
   await context.grantPermissions(['geolocation']);
   const fix = {longitude:126.9783882, latitude:37.5666103, accuracy:5};
-  await context.setGeolocation(fix);
+  await testRoad(page);
+  await context.setGeolocation({...fix,latitude:37.566});
   await page.route('**/api/config',r=>r.fulfill({json:{cctv:true,embed:true}}));
   await page.route('**/api/cctv?**',r=>r.fulfill({json:{source:'its',cameras:[
-    {id:'gps',name:'시험 영상',position:[fix.longitude,fix.latitude],kind:'video',url:'/gps.webm'},
+    {id:'behind',name:'후방',position:[fix.longitude,37.5665],kind:'video',url:'/behind.webm'},
+    {id:'parallel',name:'[다른도로] 인접',position:[fix.longitude,37.5685],kind:'video',url:'/parallel.webm'},
+    {id:'gps',name:'시험 영상',position:[fix.longitude,37.569],kind:'video',url:'/gps.webm'},
   ]}}));
+  await page.route('**/behind.webm',r=>r.abort());
+  await page.route('**/parallel.webm',r=>r.abort());
   await page.route('**/gps.webm',r=>r.fulfill({path:resolve('tests/fixtures/synthetic-car.webm'),contentType:'video/webm'}));
   await page.goto('/');
   const locate = page.getByRole('button',{name:'내 위치로 이동'});
@@ -77,12 +82,16 @@ test('live position follows GPS without replacing a visible CCTV video', async (
   await expect(marker).toBeVisible();
   await expect(locate).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('.map-scale')).toHaveText('500 m');
-  await expect.poll(markerHeightRatio).toBeCloseTo(.75, 2);
+  await expect.poll(markerHeightRatio).toBeCloseTo(.9, 2);
+  await expect(page.locator('.map-video video')).toHaveCount(0);
+  await context.setGeolocation(fix);
+  await expect(page.locator('.map-video')).toHaveCount(1);
+  await expect(page.locator('.map-video video')).toHaveAttribute('src','/gps.webm');
   const video = await page.locator('.map-video video').elementHandle();
   const initialCenter = await page.locator('.footer-center').textContent();
   await context.setGeolocation({...fix, latitude:37.5671});
   await expect(page.locator('.footer-center')).not.toHaveText(initialCenter!);
-  await expect.poll(markerHeightRatio).toBeCloseTo(.75, 2);
+  await expect.poll(markerHeightRatio).toBeCloseTo(.9, 2);
   expect(await video!.evaluate(el=>el===document.querySelector('.map-video video'))).toBe(true);
   const bounds = (await map.boundingBox())!;
   const x = bounds.x + bounds.width * .25;
@@ -92,16 +101,18 @@ test('live position follows GPS without replacing a visible CCTV video', async (
   await page.mouse.move(x+70,y+25,{steps:8});
   await page.mouse.up();
   await expect(locate).toHaveAttribute('aria-pressed','false');
+  await expect(page.getByRole('button',{name:'[다른도로] 인접 영상 확대'})).toBeVisible();
   const oldMarker = await marker.boundingBox();
   const mapCenter = await page.locator('.footer-center').textContent();
   await context.setGeolocation({...fix, latitude:37.568});
   await expect.poll(async()=>(await marker.boundingBox())?.y).not.toEqual(oldMarker?.y);
   await expect(page.locator('.footer-center')).toHaveText(mapCenter!);
   await locate.click();
-  await expect.poll(markerHeightRatio).toBeCloseTo(.75, 2);
+  await expect(page.getByRole('button',{name:'[다른도로] 인접 영상 확대'})).toHaveCount(0);
+  await expect.poll(markerHeightRatio).toBeCloseTo(.9, 2);
   const viewport = page.viewportSize()!;
   await page.setViewportSize({...viewport, height:viewport.height - 120});
-  await expect.poll(markerHeightRatio).toBeCloseTo(.75, 2);
+  await expect.poll(markerHeightRatio).toBeCloseTo(.9, 2);
   await expect(page.getByRole('button',{name:'위치 갱신 중지'})).toHaveCount(0);
   if (isMobile) await page.getByRole('button',{name:'레이어·CCTV'}).click();
   await page.getByRole('checkbox',{name:'내 위치 갱신'}).uncheck();
@@ -111,6 +122,7 @@ test('live position follows GPS without replacing a visible CCTV video', async (
 test('GPS course turns the map while keeping location and CCTV anchored', async ({page,context,isMobile}) => {
   await context.grantPermissions(['geolocation']);
   const first = { longitude:126.97839, latitude:37.56661, accuracy:5 };
+  await testRoad(page,true);
   await context.setGeolocation(first);
   await page.route('**/api/config',r=>r.fulfill({json:{cctv:true,embed:true}}));
   await page.route('**/api/cctv?**',r=>r.fulfill({json:{source:'its',cameras:[
@@ -127,7 +139,7 @@ test('GPS course turns the map while keeping location and CCTV anchored', async 
   await expect.poll(async()=>{
     const pin=(await marker.boundingBox())!, map=(await stage.boundingBox())!;
     return (pin.y+pin.height/2-map.y)/map.height;
-  }).toBeCloseTo(.75,2);
+  }).toBeCloseTo(.9,2);
   const card = page.getByRole('button',{name:'동쪽 CCTV 영상 확대'});
   await expect(card.locator('video')).toBeVisible();
   await expect.poll(async()=>{

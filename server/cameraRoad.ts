@@ -5,19 +5,7 @@ import {localProjection} from '../shared/geo';
 import type {Camera, Feature, Position} from '../shared/model';
 import {nearbyNamedRoads} from './local-map';
 
-const aliases:Record<string,string> = {
-  제2영동:'광주원주', 당진영덕:'서산영덕', 서울외곽순환:'수도권제1순환',
-  대전통영:'통영대전', 천안논산:'논산천안', 부산대구:'대구부산', 서울용인:'용인서울',
-};
-const sections:Record<string,string[]>={
-  익산포항:['익산장수','대구포항'], 새만금포항:['새만금전주','익산장수','대구포항'],
-  중부:['통영대전'], 중앙:['대구부산'], 동해:['부산포항','포항영덕'],
-  호남:['논산천안'], 평택영월:['평택제천'], 영천상주:['상주영천'],
-};
-function roadName(label: string) {
-  const name = label.replace(/[\s·-]/g,'').replace(/고속국도|고속도로/g,'').replace(/(?<!지)선$/,'');
-  return Object.hasOwn(aliases,name) ? aliases[name] : name;
-}
+import {matchesRoad, roadName} from '../shared/roadNames';
 
 type RoadMatch = Pick<Camera,'roadPosition'|'roadDirections'|'roadEnds'> & {roadNorthBearing:number};
 type Road = Pick<Feature,'kind'|'name'|'geometry'> & {km?:number[]; places?:string};
@@ -64,7 +52,7 @@ export function matchCameraRoad(camera: Camera, roads: Road[]): RoadMatch | unde
   for (const road of roads) {
     if (road.kind !== 'road' || !road.name || road.geometry.type !== 'LineString') continue;
     const actual=roadName(road.name);
-    if(actual!==name && !sections[name]?.includes(actual)) continue;
+    if(!matchesRoad(name,actual)) continue;
     const path = road.geometry.coordinates.map(local.forward);
     for (let i=1; i<path.length; i++) {
       const [x,y] = path[i-1];

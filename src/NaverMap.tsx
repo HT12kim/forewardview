@@ -235,14 +235,17 @@ export default function NaverMap(props: Props) {
     return () => layer.setMap(null);
   },[ready,props.traffic]);
   useEffect(() => { instance.current?.apply(view); }, [view, ready]);
+  const scheduleVideos = useRef<() => void>(undefined);
+  useEffect(() => { scheduleVideos.current?.(); }, [props.heading]);
+  const previewKey = JSON.stringify(props.previews.map(c => [c.id, c.roadPosition ?? c.position, c.url]));
   useEffect(()=>{
-    if (!ready || !instance.current || !props.previews.length) return;
+    if (!ready || !instance.current || !latest.current.previews.length) return;
     const {sdk,map}=instance.current;
     const host = props.previewHost.current;
     if (!host) return;
     host.dataset.nativePins = 'true';
     const anchors = new Map<string, HTMLElement>();
-    const markers = props.previews.map(camera => {
+    const markers = latest.current.previews.map(camera => {
       const [lng,lat] = camera.roadPosition ?? camera.position;
       const dot = document.createElement('span');
       dot.className = 'cctv-road-dot';
@@ -264,9 +267,10 @@ export default function NaverMap(props: Props) {
           const box = dot?.getBoundingClientRect();
           if (!box?.width) return [NaN,NaN];
           return [box.left+box.width/2-origin.left, box.top+box.height/2-origin.top];
-        },props.heading);
+        },latest.current.heading);
       });
     }
+    scheduleVideos.current = schedule;
     const events = ['center_changed','bounds_changed','zoom_changed','drag','dragend','idle'];
     const listeners = events.map(event => sdk.Event.addListener(map,event,schedule));
     const observer = new ResizeObserver(schedule);
@@ -274,6 +278,7 @@ export default function NaverMap(props: Props) {
     observer.observe(host);
     schedule();
     return () => {
+      scheduleVideos.current = undefined;
       cancelAnimationFrame(frame);
       unwatch();
       observer.disconnect();
@@ -281,16 +286,19 @@ export default function NaverMap(props: Props) {
       markers.forEach(marker=>marker.setMap(null));
       delete host.dataset.nativePins;
     };
-  },[ready,props.previews,props.previewHost,props.heading]);
+  },[ready,previewKey,props.previewHost]);
   useEffect(() => {
     if (!instance.current || !action || (action.type !== 'in' && action.type !== 'out')) return;
     const { map } = instance.current;
     map.setZoom(map.getZoom() + (action.type === 'in' ? 1 : -1));
   }, [action]);
+  const markerKey = JSON.stringify(groups.map(group => [
+    group.id, group.position, group.cameras.map(camera => camera.id),
+  ]));
   useEffect(() => {
     if (!instance.current) return;
     const { sdk, map } = instance.current;
-    const overlays = groups.map(group => {
+    const overlays = latest.current.groups.map(group => {
       const count = group.cameras.length;
       const active = group.cameras.some(camera => camera.id === selected);
       const content = count > 1 ? String(count) : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="m17 10 5-3v10l-5-3"/></svg>';
@@ -299,7 +307,7 @@ export default function NaverMap(props: Props) {
         title: count > 1 ? `CCTV ${count}대` : group.cameras[0].name,
         icon: { content: `<span class="camera-marker naver-marker${active ? ' is-active' : ''}">${content}<span class="marker-direction">방향 미확인</span></span>`, anchor: new sdk.Point(17, 34) },
       });
-      const listener = sdk.Event.addListener(marker, 'click', () => latest.current.onCamera(group));
+      const listener = sdk.Event.addListener(marker, 'click', () => latest.current.onCamera(latest.current.groups.find(item => item.id === group.id) ?? group));
       return { marker, listener };
     });
     const point = pin ? new sdk.Marker({ map, position: new sdk.LatLng(pin[1], pin[0]) }) : null;
@@ -310,7 +318,7 @@ export default function NaverMap(props: Props) {
       }
       point?.setMap(null);
     };
-  }, [groups, selected, pin, ready]);
+  }, [markerKey, selected, pin, ready]);
   useEffect(()=>{
     if (!ready || !instance.current || !props.currentLocation) return;
     const {sdk,map} = instance.current;

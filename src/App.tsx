@@ -12,6 +12,8 @@ import NaverMap, { mapConfigured } from './NaverMap';
 import { MapVideos, useMapVideos } from './MapVideos';
 import {useLiveLocation} from './useLiveLocation';
 import {RotatingLabels} from './RotatingLabels';
+import {useForwardCameras} from './useForwardCameras';
+import {useSmoothHeading} from './useSmoothHeading';
 import {useCompass} from './useCompass';
 import { fetchCameras, request, useRegion, useMapRegion } from './useRegion';
 
@@ -122,8 +124,10 @@ export default function App() {
   const requestedCourse = compass.heading ?? (tracking ? tracking.heading : undefined);
   const [rotationReady, setRotationReady] = useState(false);
   const useUprightLabels = mapConfigured && requestedCourse !== undefined;
-  const course = !mapConfigured || rotationReady ? requestedCourse : undefined;
+  const course = useSmoothHeading(!mapConfigured || rotationReady ? requestedCourse : undefined);
   const heading = course ?? 0;
+  // A drag pauses tracking. Resizing the SDK mid-gesture would shift the map.
+  const expanded = course !== undefined || Boolean(liveLocation.position);
   const {width:mapWidth,height:mapHeight} = mapSize;
   const trackingView = useMemo(() => tracking
     ? { center:gpsFollowCenter(tracking.point, view.zoom, mapHeight, heading), zoom:view.zoom }
@@ -133,12 +137,12 @@ export default function App() {
   const compassTitle = compassOn ? '나침반 끄기' : '나침반 켜기';
   const locationStatus = liveLocation.message || (liveLocation.following && compass.message);
   const bounds = useMemo<Bounds | undefined>(() => {
-    if (course === undefined || !mapWidth || !mapHeight) return extent?.area === area ? extent.bounds : undefined;
+    if (!expanded || !mapWidth || !mapHeight) return extent?.area === area ? extent.bounds : undefined;
     const corners = [-1,1].flatMap(x => [-1,1].map(y => mapOffsetPosition(mapView,
       rotateMapOffset([x * mapWidth / 2,y * mapHeight / 2], heading))));
     return [Math.min(...corners.map(p=>p[0])),Math.min(...corners.map(p=>p[1])),
       Math.max(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[1]))];
-  }, [extent, area, course, heading, mapWidth, mapHeight, mapView]);
+  }, [extent, area, expanded, heading, mapWidth, mapHeight, mapView]);
   const region = bounds && mapWindow(bounds);
   const wide = !!region?.wide && localMap;
   const cctvBounds = bounds && cctvWindow(bounds);
@@ -189,9 +193,18 @@ export default function App() {
       return Math.abs(x) <= mapWidth / 2 && Math.abs(y) <= mapHeight / 2;
     });
   }, [bounds, trial, cctv.data, heading, mapView, mapWidth, mapHeight]);
+  const previewEnabled = canPreview && autoplay && !pauseCctv;
+  const followRoad = liveLocation.following && previewEnabled;
+  const forward = useForwardCameras(followRoad ? liveLocation.position : undefined,
+    trackingFix?.heading ?? compass.heading, cctv.data?.cameras ?? EMPTY_CAMERAS);
+  const forwardVisible = useMemo(() => forward.feeds?.filter(camera=>cameras.includes(camera)) ?? EMPTY_CAMERAS,
+    [forward.feeds, cameras]);
+  const previewStatus = followRoad
+    ? forward.notice || (forwardVisible.length ? 'ITS 목록 수신' : '화면 내 전방 CCTV 없음')
+    : 'ITS 목록 수신';
   const cctvStatus = configError || (!layers.cctv ? 'CCTV 꺼짐' : trial ? 'ITS 시험 응답'
     : !config ? '연결 확인 중' : !config.cctv ? 'ITS 키 미설정'
-    : bounds && !cctvBounds ? '확대하면 CCTV 조회' : cctv.errorCode === 'ITS_QUOTA' ? 'ITS 월간 한도 초과' : cctv.error ? 'ITS 조회 오류' : cctv.loading ? 'ITS 갱신 중' : cctv.data?.warning || (cctv.data ? 'ITS 목록 수신' : 'ITS 대기 중'));
+    : bounds && !cctvBounds ? '확대하면 CCTV 조회' : cctv.errorCode === 'ITS_QUOTA' ? 'ITS 월간 한도 초과' : cctv.error ? 'ITS 조회 오류' : cctv.loading ? 'ITS 갱신 중' : cctv.data?.warning || (cctv.data ? previewStatus : 'ITS 대기 중'));
 
   const updateBounds = useCallback((next: Bounds) => {
     setExtent(previous => previous?.area === area
@@ -321,7 +334,7 @@ export default function App() {
   const unit = 10 ** Math.floor(Math.log10(scaleMeters));
   const scale = unit * (scaleMeters >= unit*5 ? 5 : scaleMeters >= unit*2 ? 2 : 1);
   const panelOpen = !compact || mobilePanel === 'detail';
-  const previews = useMapVideos(cameras, mapView.center, canPreview && autoplay && !pauseCctv,
+  const previews = useMapVideos(followRoad ? forwardVisible : cameras, followRoad ? undefined : mapView.center, previewEnabled,
     panelOpen ? selectedCamera : undefined);
   const groups = useMemo(() => layers.cctv ? clusterCameras(cameras.filter(c=>!previews.includes(c)), mapView, selectedCamera?.id) : [],
     [layers.cctv, cameras, previews, mapView, selectedCamera?.id]);
@@ -338,7 +351,7 @@ export default function App() {
     },
   };
   const frameSize = Math.ceil(Math.hypot(mapWidth,mapHeight)) + 2;
-  const rotationStyle = course !== undefined ? {
+  const rotationStyle = expanded ? {
     '--map-angle': `${-heading}deg`,
     '--map-frame-size': `${frameSize}px`,
     '--map-frame-bottom': `${(frameSize - mapHeight) / 2}px`,
@@ -445,7 +458,7 @@ export default function App() {
       </aside>
 
       <section className="map-stage" ref={mapStage} aria-label="도시 지도" style={rotationStyle}>
-        <div className="map-frame" data-heading={course} onPointerUpCapture={event => {
+        <div className="map-frame" data-expanded={expanded} data-heading={course} onPointerUpCapture={event => {
           const rect = mapStage.current!.getBoundingClientRect();
           lastMapPointer.current = [event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2];
         }}>

@@ -56,7 +56,7 @@ export function useCompass(active: boolean) {
       if (raw === undefined) return;
       const rotation = screen.orientation?.angle ?? window.orientation ?? 0;
       const next = Math.round(raw + rotation + 360) % 360;
-      if (last !== undefined && Math.abs((next - last + 540) % 360 - 180) < 3) return;
+      if (last !== undefined && Math.abs((next - last + 540) % 360 - 180) < 2) return;
       last = next;
       setHeading(next);
       setMessage('');
@@ -74,7 +74,7 @@ export function useCompass(active: boolean) {
       clearTimeout(stale);
       stale = window.setTimeout(unavailable, 6000);
       // Coalesce fast sensor events, keeping the latest reading for each map update.
-      if (timer === undefined) timer = window.setTimeout(publish, 100);
+      if (timer === undefined) timer = window.setTimeout(publish, 32);
     }
     stale = window.setTimeout(unavailable, 6000);
     window.addEventListener('deviceorientation', read);

@@ -1,3 +1,4 @@
+import {forwardCameras,type RoadBlock} from "../src/forwardCameras";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {detailBounds,type Camera,type Position,type RoadLink} from '../shared/model';
@@ -45,4 +46,18 @@ test('without a jam, avoids three adjacent feeds and includes the farthest match
     id:String(m),name:'[경부선] 시험',position:point(m),location:'경부고속도로',agency:'시험',kind:'video' as const,url:'/sample',updatedAt:null,
   }));
   assert.deepEqual(forwardFeeds(route,cameras).map(f=>f.camera.id),['45','5100','9080']);
+});
+
+test('forward CCTV follows a bend, rejects rear and crossing roads, and stops on uncertain fixes',()=>{
+  const blocks:RoadBlock[]=[[1,'경부고속도로',[
+    [127,36.99,0],[127,37.01,2220],[127.01,37.01,3110],
+  ]]];
+  const camera=(id:string,position:Position,name='경부선'):Camera=>({
+    id,position,name:'['+name+'] '+id,location:name,agency:'시험',kind:'video',url:'/test',updatedAt:null,
+  });
+  const cameras=[camera('bend',[127.009,37.01]),camera('behind',[127,36.999]),
+    camera('near',[127,37.001]),camera('cross',[127,37.01],'영동선')];
+  assert.deepEqual(forwardCameras(blocks,origin,0,cameras)?.map(c=>c.id),['near','bend']);
+  assert.equal(forwardCameras(blocks,origin,180,cameras),undefined);
+  assert.equal(forwardCameras([...blocks,[2,'영동고속도로',blocks[0][2]]],origin,0,cameras),undefined);
 });
