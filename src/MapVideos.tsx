@@ -46,9 +46,8 @@ export function watchSectors(host:HTMLDivElement|null,place:()=>void) {
       [...record.addedNodes,...record.removedNodes].some(n=>n instanceof Element && n.matches('.camera-sector')))) place();
   });
   if (host) observer.observe(host,{childList:true,subtree:true,attributeFilter:['data-bearing']});
-  const controls = host?.parentElement?.querySelector('.map-bottom-controls');
   const resize = new ResizeObserver(place);
-  if (controls) resize.observe(controls);
+  host?.parentElement?.querySelectorAll('.map-bottom-controls > *').forEach(control=>resize.observe(control));
   return ()=>{
     observer.disconnect();
     resize.disconnect();
@@ -64,10 +63,11 @@ export function positionVideos(host:HTMLDivElement|null,project:(point:Position)
   const toolbar=host.parentElement?.querySelector<HTMLElement>('.map-controls');
   const toolbarLeft=toolbar ? toolbar.offsetLeft-5 : w;
   const toolbarEnd=toolbar ? toolbar.offsetTop+toolbar.offsetHeight+5 : 0;
-  const bottomControls=host.parentElement?.querySelector<HTMLElement>('.map-bottom-controls');
-  const bottomLeft=bottomControls ? bottomControls.offsetLeft-5 : w;
-  const bottomTop=bottomControls ? bottomControls.offsetTop-5 : h;
-  const bottomEnd=bottomControls ? bottomControls.offsetTop+bottomControls.offsetHeight+5 : h;
+  const origin=host.getBoundingClientRect();
+  const bottomControls=Array.from(host.parentElement?.querySelectorAll('.map-bottom-controls > *') ?? [])
+    .map(control=>control.getBoundingClientRect()).filter(rect=>rect.width && rect.height)
+    .map(rect=>({left:rect.left-origin.left-5,right:rect.right-origin.left+5,
+      top:rect.top-origin.top-5,bottom:rect.bottom-origin.top+5}));
   const notices=host.parentElement?.querySelectorAll<HTMLElement>('.geometry-note');
   let topInset=5;
   notices?.forEach(el=>{ topInset=Math.max(topInset,el.offsetTop+el.offsetHeight+5); });
@@ -98,8 +98,12 @@ export function positionVideos(host:HTMLDivElement|null,project:(point:Position)
     let best=Infinity,left=0,top=0;
     // Prefer a short horizontal leader to the right. Keep alternatives for
     // the map edge, other pins, player collisions and the zoom controls.
-    const xs=[x+28,x+70,x-width-28,x-width-70,x-width/2,5,w-width-5,toolbarLeft-width,bottomLeft-width];
-    const ys=[y-height/2,y-height-18,y+18,y-height-48,y+48,y-height-70,y+70,topInset,h-height-35,toolbarEnd,bottomTop-height-19];
+    const xs=[x+28,x+70,x-width-28,x-width-70,x-width/2,5,w-width-5,toolbarLeft-width];
+    const ys=[y-height/2,y-height-18,y+18,y-height-48,y+48,y-height-70,y+70,topInset,h-height-35,toolbarEnd];
+    for (const control of bottomControls) {
+      xs.push(control.left-width,control.right);
+      ys.push(control.top-height-19);
+    }
     for(const [a,b] of occupied) {
       xs.push(a-width-7,a+width+7);
       ys.push(b-height-22,b+height+22);
@@ -112,8 +116,9 @@ export function positionVideos(host:HTMLDivElement|null,project:(point:Position)
       const blocked=pins.some(covers) || (tracking && covers([w/2,h*locationHeightRatio])) ? 5000:0;
       const obscured=sectorPoints.reduce((cost,p)=>cost+(covers(p)?220:0),0);
       const controls=Math.max(0,l+width-toolbarLeft)*Math.max(0,Math.min(t+height,toolbarEnd)-t);
-      const bottom=Math.max(0,l+width-Math.max(l,bottomLeft))*
-        Math.max(0,Math.min(t+height+19,bottomEnd)-Math.max(t,bottomTop));
+      const bottom=bottomControls.reduce((area,control)=>area+
+        Math.max(0,Math.min(l+width,control.right)-Math.max(l,control.left))*
+        Math.max(0,Math.min(t+height+19,control.bottom)-Math.max(t,control.top)),0);
       const gap=Math.hypot(Math.max(l-x,0,x-l-width),Math.max(t-y,0,y-t-height));
       const sideCost=l>=x+12 ? 0 : l+width<=x-12 ? 240 : 400;
       const score=gap*12+overlap*100+blocked+controls+bottom+Math.max(0,topInset-t)*width

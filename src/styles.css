@@ -113,8 +113,8 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .control-stack button + button { border-top: 1px solid var(--line); }
 .control-stack button:hover, .locate:hover, .compass:hover { color: #245cdd; background: #f2f6ff; }
 .locate { width: 41px; height: 41px; }
-.map-bottom-controls { position: absolute; right: 12px; bottom: 51px; display: grid; justify-items: end; gap: 7px; pointer-events: none; }
-.map-scale { display: flex; align-items: center; gap: 7px; padding: 6px 8px; color: #3f4a57; background: #fffffff0; border: 1px solid #dce1e8; border-radius: 6px; font: 600 11px ui-monospace, monospace; pointer-events: none; }
+.map-bottom-controls { position: absolute; inset: auto 12px 26px; display: flex; flex-direction: row-reverse; align-items: flex-end; justify-content: space-between; gap: 7px; pointer-events: none; }
+.map-scale { display: flex; align-items: center; gap: 7px; padding: 6px 8px; margin-right: auto; color: #3f4a57; background: #fffffff0; border: 1px solid #dce1e8; border-radius: 6px; font: 600 11px ui-monospace, monospace; pointer-events: none; }
 .map-scale span { height: 6px; border: 1px solid #55606c; border-top: 0; max-width: 110px; }
 .map-message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 88%; border: 1px solid #dce1e8; border-radius: 9px; padding: 14px; background: #fff; color: #49566a; font-size: 13px; text-align: center; }
 .marker-wrap, .map-label, .map-pin { position: absolute; visibility: hidden; }
@@ -190,7 +190,7 @@ svg { flex: 0 0 auto; vertical-align: middle; }
   .geometry-note { left: 8px; top: 8px; }
   .compass, .map-controls { right: 8px; }
   .compass { top: 8px; }
-  .map-bottom-controls { right: 8px; }
+  .map-bottom-controls { right: 8px; left: 8px; }
   .status-bar { font-size: 9px; gap: 1px; padding: 4px 8px; flex-wrap: wrap; align-content: center; }
   .status-bar > span { gap: 5px; }
   .status-bar svg { width: 12px; }
