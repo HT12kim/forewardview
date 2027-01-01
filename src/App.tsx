@@ -509,10 +509,12 @@ export default function App() {
           {localMap && config?.overview && <button className="utility locate" aria-label="전국 보기"
             title="전국 보기" onClick={() => {liveLocation.pause(); command('country');}}><Globe2 size={19} /></button>}
         </div>
-        <div className="map-scale"><span style={{ width: scale / metersPerPixel(view) }} />{scale >= 1000 ? `${scale/1000} km` : `${scale} m`}</div>
-        <div className="mobile-map-actions above-credits">
-          <button className="utility" onClick={() => setMobilePanel(mobilePanel === 'layers' ? null : 'layers')}><Layers3 size={17} />레이어·CCTV</button>
-          {selection && <button className="utility" onClick={() => setMobilePanel(mobilePanel === 'detail' ? null : 'detail')}><PanelsTopLeft size={17} />상세</button>}
+        <div className="map-bottom-controls">
+          <div className="mobile-map-actions">
+            <button className="utility" onClick={() => setMobilePanel(mobilePanel === 'layers' ? null : 'layers')}><Layers3 size={17} />레이어·CCTV</button>
+            {selection && <button className="utility" onClick={() => setMobilePanel(mobilePanel === 'detail' ? null : 'detail')}><PanelsTopLeft size={17} />상세</button>}
+          </div>
+          <div className="map-scale"><span style={{ width: scale / metersPerPixel(view) }} />{scale >= 1000 ? `${scale/1000} km` : `${scale} m`}</div>
         </div>
       </section>
 

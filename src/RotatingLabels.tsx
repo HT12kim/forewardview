@@ -41,8 +41,7 @@ function layout(rows:Row[], {view,heading,width,height,bounds}:Props) {
     const halfWidth = name.length * (kind==='district' ? 7.5 : 6.5) + 6;
     if (x<halfWidth || x>width-halfWidth || y<16 || y>height-36) continue;
     if (x+halfWidth>width-62 && y<204) continue;
-    if (x-halfWidth<144 && y>height-138 && y<height-38) continue;
-    if (width<900 && x+halfWidth>width-140 && y>height-114) continue;
+    if (x+halfWidth>width-180 && y>height-195 && y<height-38) continue;
     if (Math.abs(dx)<halfWidth+12 && Math.abs(y-height*locationHeightRatio)<22) continue;
     if (placed.some(p=>Math.abs(p.y-y)<30 && Math.abs(p.x-x)<halfWidth+p.halfWidth+10)) continue;
     names.add(name);
