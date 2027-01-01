@@ -1,6 +1,6 @@
-# 앞길라이브
+# AheadCam
 
-수정일 2027-01-01 16:33 KST
+수정일 2027-01-01 19:38 KST
 
 동승자가 2D 지도에서 앞쪽 정체 구간과 공개 교통 CCTV를 함께 확인하는 웹앱입니다. 기본 지도는 NAVER Maps이며, 클라이언트 ID가 없으면 OSM 기반 2D 지도를 사용합니다.
 
@@ -44,14 +44,14 @@ npm run dev
 
 ## 외부에서 모바일로 접속
 
-이 Mac과 휴대폰을 같은 Tailscale 네트워크에 연결합니다. 휴대폰 브라우저에서 Tailscale Serve가 출력한 HTTPS 주소를 엽니다. Mac에서 앞길라이브 서버와 Tailscale이 실행 중이어야 합니다.
+이 Mac과 휴대폰을 같은 Tailscale 네트워크에 연결합니다. 휴대폰 브라우저에서 Tailscale Serve가 출력한 HTTPS 주소를 엽니다. Mac에서 AheadCam 서버와 Tailscale이 실행 중이어야 합니다.
 
 ```sh
 npm run build
 PORT=8790 npm start
 ```
 
-서버가 실행 중인 상태에서 다른 터미널에서 연결을 설정합니다. 현재 Mac은 기본 HTTPS 포트를 다른 서비스에 사용하므로 앞길라이브는 8443을 사용합니다.
+서버가 실행 중인 상태에서 다른 터미널에서 연결을 설정합니다. 현재 Mac은 기본 HTTPS 포트를 다른 서비스에 사용하므로 AheadCam 웹앱은 8443을 사용합니다.
 
 ```sh
 /Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg --https=8443 http://127.0.0.1:8790

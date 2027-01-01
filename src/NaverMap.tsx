@@ -324,7 +324,7 @@ export default function NaverMap(props: Props) {
     const {sdk,map} = instance.current;
     const [lng,lat] = props.currentLocation;
     const marker = new sdk.Marker({map, position:new sdk.LatLng(lat,lng), title:'내 현재 위치',
-      clickable:false, zIndex:10, icon:{content:'<span class="current-location"></span>',anchor:new sdk.Point(8,8)},
+      clickable:false, zIndex:10, icon:{content:'<span class="current-location"></span>',size:new sdk.Size(28,42),anchor:new sdk.Point(14,21)},
     });
     return ()=>marker.setMap(null);
   },[props.currentLocation,ready]);

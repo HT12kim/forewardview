@@ -1,4 +1,4 @@
-import { Route, Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRight, Compass, Droplets, Globe2,
+import { Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRight, Compass, Droplets, Globe2,
   Layers3, MapPin, Minus, PanelsTopLeft, Plus, Navigation, Search, Tally3, Video, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { areas, cameraPortal, contains, detailBounds, initialView, type Area, type Bounds, type Camera, type CameraData, type CameraView, type Config,
@@ -6,6 +6,7 @@ import { areas, cameraPortal, contains, detailBounds, initialView, type Area, ty
 import { clampZoom, gpsFollowCenter, mapOffsetPosition, mapPositionOffset, mapWindow, metersPerPixel, rotateMapOffset } from '../shared/geo';
 import { clusterCameras, type CameraGroup } from './cameras';
 import type { MapAction } from '../shared/model';
+import InstallApp from './InstallApp';
 import Player, {warmHls} from './Player';
 import {cctvWindow} from './cctvWindow';
 import NaverMap, { mapConfigured } from './NaverMap';
@@ -366,8 +367,8 @@ export default function App() {
   return <div className="shell" data-theme={dark ? "dark" : "light"}
     data-netlify-host={location.hostname.endsWith('.netlify.app')}>
     <header className="top-bar">
-      <div className="brand"><span className="brand-icon"><Route size={22} strokeWidth={2.2} /></span>
-        <span>앞길라이브</span>
+      <div className="brand"><img className="brand-icon" src="/icons/aheadcam-192.png" alt="" />
+        <span>AheadCam</span>
       </div>
       <form className="search-box" onSubmit={submitSearch}>
         <Search size={17} />
@@ -378,6 +379,7 @@ export default function App() {
         <button className="search-submit" type="submit" aria-label="검색"><ChevronRight size={17} /></button>
       </form>
       <div className="top-actions">
+        <InstallApp />
         <button className="theme-button utility" type="button" onClick={toggleTheme} aria-label="다크 모드"
           aria-pressed={dark} title={dark ? '라이트 모드로 전환' : '다크 모드로 전환'}>
           {dark ? <Sun size={17}/> : <Moon size={17}/>}
@@ -457,7 +459,7 @@ export default function App() {
         </div>}
       </aside>
 
-      <section className="map-stage" ref={mapStage} aria-label="도시 지도" style={rotationStyle}>
+      <section className="map-stage" ref={mapStage} aria-label="도시 지도" style={{...rotationStyle, '--vehicle-bearing': `${trackingFix?.heading ?? heading}deg`} as CSSProperties}>
         <div className="map-frame" data-expanded={expanded} data-heading={course} onPointerUpCapture={event => {
           const rect = mapStage.current!.getBoundingClientRect();
           lastMapPointer.current = [event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2];

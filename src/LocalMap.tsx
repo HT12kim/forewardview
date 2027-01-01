@@ -90,7 +90,7 @@ export default function LocalMap(props: Props) {
     if (!props.currentLocation || !ref.current) return;
     const marker = L.marker(latLng(props.currentLocation), {
       interactive:false, keyboard:false, title:'내 현재 위치', zIndexOffset:1500,
-      icon:L.divIcon({className:'current-location',iconSize:[16,16]}),
+      icon:L.divIcon({className:'current-location',iconSize:[28,42],iconAnchor:[14,21]}),
     }).addTo(ref.current);
     return ()=>{ marker.remove(); };
   },[props.currentLocation]);

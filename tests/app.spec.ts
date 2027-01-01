@@ -31,8 +31,8 @@ test('uses actual geometry, keyless CCTV, map interactions and keyless 2D state'
   await page.getByRole('button', { name: '지도 확대' }).click();
   await expect.poll(() => page.locator('.map-scale').textContent()).not.toBe(initialScale);
   await expect(page.getByRole('button',{name:'3D',exact:true})).toHaveCount(0);
-  await expect(page.locator('.brand')).toHaveText('앞길라이브');
-  await expect(page).toHaveTitle('앞길라이브');
+  await expect(page.locator('.brand')).toHaveText('AheadCam');
+  await expect(page).toHaveTitle('AheadCam');
   await expect(page.locator('.city-picker,.segmented,.map-title,.signal-icon')).toHaveCount(0);
   await expect(page.getByRole('checkbox',{name:'신호등'})).toHaveCount(0);
   expect(initialScale).toBe('500 m');

@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "AheadCam",
+  "short_name": "AheadCam",
+  "lang": "ko",
+  "description": "지도에서 전방 교통 CCTV를 확인합니다.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#f5f6f8",
+  "icons": [
+    { "src": "/icons/aheadcam-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/aheadcam-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
