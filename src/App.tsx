@@ -476,8 +476,12 @@ export default function App() {
         {showFlow && <div className="flow-badge">{flowError || (flow.loading ? '교통정보 조회 중' :
           flow.data?.updatedAt ? <span className="flow-key">{['원활','서행','정체'].map((name,i) =>
             <span key={name}><i style={{background:trafficColors[i]}}/>{name}</span>)}</span> : '교통정보 없음')}</div>}
-        {locationStatus && <div className="geometry-note" role="status">{locationStatus}</div>}
-        {localMap && !locationStatus && mapNotice && <div className="geometry-note" role="status">{mapNotice}</div>}
+        {liveLocation.following && compass.permissionPrompt
+          ? <button className="geometry-note compass-permission" onClick={compass.enable}>
+              <Compass size={15} aria-hidden="true"/> 나침반 사용 허용
+            </button>
+          : (locationStatus || (localMap && mapNotice)) &&
+            <div className="geometry-note" role="status">{locationStatus || mapNotice}</div>}
         <div className="map-controls map-controls-2d">
           <div className="utility control-stack">
             <button onClick={() => command('in')} aria-label="지도 확대" title="확대"><Plus size={20} /></button>

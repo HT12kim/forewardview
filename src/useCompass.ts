@@ -22,19 +22,20 @@ export function useCompass(active: boolean) {
   const [heading, setHeading] = useState<number>();
   const [message, setMessage] = useState('');
   const [authorized, setAuthorized] = useState(false);
-  const [requested, setRequested] = useState(false);
+  const requested = useRef(false);
+  const [permissionPrompt, setPermissionPrompt] = useState(false);
   const pending = useRef(false);
 
   async function requestAccess() {
-    if (disabled) return;
     if (!sensor?.requestPermission || !window.isSecureContext || authorized || pending.current) return;
     pending.current = true;
     try {
       if (await sensor.requestPermission(true) !== 'granted') {
+        setPermissionPrompt(false);
         setMessage('나침반을 사용하려면 동작 및 방향 접근을 허용해 주세요.');
         return;
       }
-      setRequested(true);
+      requested.current = true;
       setAuthorized(true);
       setMessage('나침반 신호 확인 중');
     } catch {
@@ -43,6 +44,32 @@ export function useCompass(active: boolean) {
       pending.current = false;
     }
   }
+
+  useEffect(() => {
+    const orientation = sensor;
+    if (!active || disabled || authorized || !window.isSecureContext || !orientation?.requestPermission) return;
+    const checkPermission = orientation.requestPermission.bind(orientation);
+    let cancelled = false;
+    // A previously granted permission can be reused on browsers that allow
+    // checking it without a gesture. The sensor listener also accepts readings
+    // on browsers that require a gesture even for this check.
+    async function restoreAccess() {
+      try {
+        const permission = await checkPermission(true);
+        if (cancelled || pending.current) return;
+        if (permission === 'granted') {
+          setAuthorized(true);
+          requested.current = true;
+        } else {
+          setPermissionPrompt(true);
+        }
+      } catch {
+        if (!cancelled && !pending.current) setPermissionPrompt(true);
+      }
+    }
+    void restoreAccess();
+    return () => { cancelled = true; };
+  }, [active, authorized, disabled]);
 
   useEffect(() => {
     if (!sensor || !window.isSecureContext || !active || disabled) return;
@@ -64,7 +91,7 @@ export function useCompass(active: boolean) {
     function unavailable() {
       raw = last = undefined;
       setHeading(undefined);
-      if (requested) setMessage('나침반 신호 없음 · GPS 진행 방향 사용');
+      if (requested.current) setMessage('나침반 신호 없음 · GPS 진행 방향 사용');
     }
     function read(event: Event) {
       const value = compassReading(event as Orientation);
@@ -90,7 +117,7 @@ export function useCompass(active: boolean) {
       window.removeEventListener('orientationchange', publish);
       setHeading(undefined);
     };
-  }, [active, requested, disabled]);
+  }, [active, disabled]);
 
   function disable() {
     setDisabled(true);
@@ -107,10 +134,11 @@ export function useCompass(active: boolean) {
     }
   }
 
-  const needsPermission = !!sensor?.requestPermission && !authorized;
+  const needsPermission = !!sensor?.requestPermission && window.isSecureContext && !authorized && !disabled;
   return {
     heading:active && !disabled ? heading : undefined,
-    enabled:!!sensor && !disabled && !needsPermission,
-    enable, disable, message, needsPermission, requestAccess,
+    enabled:!!sensor && window.isSecureContext && !disabled && !needsPermission,
+    enable, disable, message, needsPermission, permissionPrompt: needsPermission && permissionPrompt,
+    requestAccess: () => disabled ? undefined : requestAccess(),
   };
 }

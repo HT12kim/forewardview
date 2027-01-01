@@ -334,13 +334,18 @@ test('stationary phone compass rotates with permission and corrects landscape', 
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({longitude:126.97839,latitude:37.56661,accuracy:5});
   await page.addInitScript(()=>{
-    Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:async()=> 'granted'});
+    Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:async()=>{
+      if (!navigator.userActivation.isActive) throw new DOMException('User gesture required','NotAllowedError');
+      return 'granted';
+    }});
     Object.defineProperty(screen.orientation,'angle',{configurable:true,value:0});
   });
   await page.goto('/');
   const frame=page.locator('.map-frame');
   await expect(page.locator('.current-location')).toBeVisible();
-  await page.getByRole('button',{name:'나침반 켜기'}).click();
+  const permission = page.getByRole('button',{name:'나침반 사용 허용'});
+  await permission.click();
+  await expect(permission).toHaveCount(0);
   await expect(page.getByText('나침반 신호 확인 중')).toBeVisible();
   const turn = (value:number)=>page.evaluate(angle=>{
     const event = new Event('deviceorientation');
@@ -359,6 +364,21 @@ test('stationary phone compass rotates with permission and corrects landscape', 
   await page.getByRole('button',{name:'나침반 끄기'}).click();
   await turn(135);
   await expect(frame).not.toHaveAttribute('data-heading');
+});
+
+test('previously granted compass access resumes automatically on reload', async ({page,context})=>{
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({longitude:126.97839,latitude:37.56661,accuracy:5});
+  await page.addInitScript(()=>Object.defineProperty(DeviceOrientationEvent,'requestPermission',{
+    value:async()=> 'granted',
+  }));
+  await page.goto('/');
+  await expect(page.getByRole('button',{name:'나침반 끄기'})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button',{name:'나침반 끄기'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'나침반 사용 허용'})).toHaveCount(0);
+  await page.evaluate(()=>window.dispatchEvent(Object.assign(new Event('deviceorientation'),{webkitCompassHeading:90})));
+  await expect(page.locator('.map-frame')).toHaveAttribute('data-heading','90');
 });
 
 test('absolute device orientation works without GPS motion and ignores relative alpha', async ({page,context})=>{
