@@ -7,3 +7,13 @@
 
 [functions.api]
   included_files = ["data/seoul.json", "data/jeonju.json"]
+
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-store"

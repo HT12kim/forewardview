@@ -119,7 +119,10 @@ export default function App() {
   });
   const tracking = liveLocation.following && liveLocation.position && trackingFix;
   const compass = useCompass(pageVisible && liveLocation.following);
-  const course = compass.heading ?? (tracking ? tracking.heading : undefined);
+  const requestedCourse = compass.heading ?? (tracking ? tracking.heading : undefined);
+  const [rotationReady, setRotationReady] = useState(false);
+  const useUprightLabels = mapConfigured && requestedCourse !== undefined;
+  const course = !mapConfigured || rotationReady ? requestedCourse : undefined;
   const heading = course ?? 0;
   const {width:mapWidth,height:mapHeight} = mapSize;
   const trackingView = useMemo(() => tracking
@@ -334,7 +337,6 @@ export default function App() {
       selectPoint(heading && pixel ? mapOffsetPosition(mapView,rotateMapOffset(pixel,heading)) : point);
     },
   };
-  const useUprightLabels = mapConfigured && course !== undefined;
   const frameSize = Math.ceil(Math.hypot(mapWidth,mapHeight)) + 2;
   const rotationStyle = course !== undefined ? {
     '--map-angle': `${-heading}deg`,
@@ -452,9 +454,10 @@ export default function App() {
               features={mapFeatures} labels={geometry.data?.labels} overview={geometry.data?.overview} onFeature={selectBuilding}
               traffic={showFlow ? flow.data : undefined}/>
           </Suspense>
-            : <NaverMap separateLabels={useUprightLabels} dark={dark} traffic={layers.traffic} {...mapProps} selected={selectedCamera?.id} />}
+            : <NaverMap separateLabels={useUprightLabels} onRotationReady={setRotationReady}
+              dark={dark} traffic={layers.traffic} {...mapProps} selected={selectedCamera?.id} />}
         </div>
-        {useUprightLabels && bounds && <RotatingLabels bounds={bounds} view={mapView}
+        {useUprightLabels && rotationReady && bounds && <RotatingLabels bounds={bounds} view={mapView}
           heading={heading} width={mapWidth} height={mapHeight}/>}
         <MapVideos previewHost={previewHost} previews={previews} onSelect={selectCamera}/>
         {showFlow && <div className="flow-badge">{flowError || (flow.loading ? '교통정보 조회 중' :

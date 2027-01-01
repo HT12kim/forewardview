@@ -10,6 +10,7 @@ interface Listener { eventName: string }
 interface NMap {
   mapTypes: {set(id:string,type:unknown):void};
   setMapTypeId(id:string):void;
+  getMapTypeId():string;
   getCenter(): LatLng;
   getZoom(): number;
   getBounds(): { getSW(): LatLng; getNE(): LatLng };
@@ -85,6 +86,7 @@ function loadMap() {
 
 type Props = PreviewProps & {
   dark: boolean; traffic: boolean; separateLabels:boolean;
+  onRotationReady(ready:boolean):void;
   view: CameraView; groups: CameraGroup[]; selected?: string; pin?: Position; action?: MapAction;
   currentLocation?: Position;
   onDragStart(): void;
@@ -123,6 +125,7 @@ export default function NaverMap(props: Props) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const { view, groups, selected, action, pin } = props;
+  const { separateLabels, onRotationReady } = props;
 
   useEffect(() => {
     const element = container.current!;
@@ -208,8 +211,21 @@ export default function NaverMap(props: Props) {
   useEffect(() => {
     if (!ready || !instance.current || useGL) return;
     const {map,sdk} = instance.current;
-    if (sdk.NaverStyleMapTypeOptions) map.setMapTypeId(props.separateLabels ? 'roads' : 'normal');
-  },[ready,props.separateLabels,useGL]);
+    if (!sdk.NaverStyleMapTypeOptions) return;
+    if (!separateLabels) {
+      map.setMapTypeId('normal');
+      return;
+    }
+    // Wait for the replacement tiles before allowing the map pane to rotate.
+    const loaded = sdk.Event.addListener(map, 'tilesloaded', () => {
+      if (map.getMapTypeId() === 'roads') onRotationReady(true);
+    });
+    map.setMapTypeId('roads');
+    return () => {
+      sdk.Event.removeListener(loaded);
+      onRotationReady(false);
+    };
+  },[ready,separateLabels,useGL,onRotationReady]);
   useEffect(() => {
     if (!ready || !props.traffic || !instance.current) return;
     const {sdk,map} = instance.current;
