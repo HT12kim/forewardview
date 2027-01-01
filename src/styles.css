@@ -281,6 +281,16 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 [data-theme="dark"] .map-label.poi.station { background:#163459; color:#bbe0ff; }
 [data-theme="dark"] .map-label.poi.park { color:#9adaaf; }
 [data-theme="dark"] .map-scale span { border-color:#becee2; }
+.map-bottom-controls :is(.map-scale,.map-layer-toggle) {
+  background-color: rgb(255 255 255 / 20%);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  text-shadow: 0 0 3px white, 0 0 5px white;
+}
+[data-theme="dark"] .map-bottom-controls :is(.map-scale,.map-layer-toggle) {
+  background-color: rgb(26 37 54 / 20%);
+  text-shadow: 0 0 3px #121b28, 0 0 5px #121b28;
+}
 [data-theme="dark"] .map-label.poi.district { color:#d7e2f4; }
 [data-theme="dark"] .map-label.poi.water { color:#83d9ff; }
 [data-theme="dark"] .map-label.poi.landmark { color:#dfc4ff; }

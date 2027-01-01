@@ -511,7 +511,7 @@ export default function App() {
         </div>
         <div className="map-bottom-controls">
           <div className="mobile-map-actions">
-            <button className="utility" onClick={() => setMobilePanel(mobilePanel === 'layers' ? null : 'layers')}><Layers3 size={17} />레이어·CCTV</button>
+            <button className="utility map-layer-toggle" onClick={() => setMobilePanel(mobilePanel === 'layers' ? null : 'layers')}><Layers3 size={17} />레이어·CCTV</button>
             {selection && <button className="utility" onClick={() => setMobilePanel(mobilePanel === 'detail' ? null : 'detail')}><PanelsTopLeft size={17} />상세</button>}
           </div>
           <div className="map-scale"><span style={{ width: scale / metersPerPixel(view) }} />{scale >= 1000 ? `${scale/1000} km` : `${scale} m`}</div>
