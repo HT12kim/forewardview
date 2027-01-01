@@ -60,3 +60,8 @@ node --import tsx server/import-osm.ts raw.json data/seoul.json
 노선 양 끝 후보는 도로명과 `server/routeEnds.ts`의 방면 대응표를 사용합니다. 같은 노선이라도 구간에 따라 방면이 다를 수 있습니다. 한쪽 끝으로 가는 경로만 확인되면 다른 쪽은 반대로 보고, 둘 다 없으면 두 도시의 방위를 각각 길의 축과 비교해 서로 반대일 때만 채택합니다. 국도에서는 주변 고속도로 나들목을 제외하고 45km 안의 도시와 읍도 비교합니다. 자막의 획이 일부 손상된 경우 방면 후보에 가중치를 주고 유사한 글자 모양을 허용합니다. 서로 다른 진행 방향 후보의 점수가 비슷하거나 양쪽 자막이 같은 방향을 가리키면 미확인으로 남깁니다. 이 추정에는 현장 카메라 회전이나 도로 굴곡으로 인한 오차가 있습니다.
 
 방향 색인을 매칭할 수 없을 때 서울·부산·인천·강릉은 기존 OSM 도시 대표 좌표를 사용합니다. 도로를 찾으면 두 진행 방향 중 하나를 고르고 도로가 없으면 도시 방위를 사용합니다. 도시 기준점까지 2km 미만이거나 도로와 도시 방위가 거의 직각이면 해당 지명을 제외합니다. 근거가 없거나 충돌하면 부채꼴을 표시하지 않습니다. 반경 62 CSS 픽셀은 방향 식별용입니다.
+
+## 회전 시 수평 지명
+
+- NAVER 일반 지도에서 공식 [OverlayType](https://navermaps.github.io/maps.js.ncp/docs/tutorial-StyleMap-2-Custom-OverlayType.html)의 배경·도로·대중교통 요소를 사용하고, 회전 중 지명은 화면 좌표로 따로 배치합니다.
+- `data/place-names/*.json`은 © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 조건의 파생 데이터입니다. `python3 scripts/export-labels.py`가 대한민국 OSM 색인인 overview.sqlite, labels.sqlite, korea.sqlite에서 표시 배율, 분류, 명칭, 경도, 위도를 추려 지역별로 생성합니다. 도로명 위치는 도로 선분의 중간 정점을 대표점으로 쓰고, 같은 구역의 중복 명칭은 생략합니다.

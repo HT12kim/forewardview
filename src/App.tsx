@@ -1,4 +1,4 @@
-import { Route, Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRight, Crosshair, Droplets, Globe2,
+import { Route, Moon, Sun, Activity, Building2, Camera as CameraIcon, ChevronRight, Compass, Droplets, Globe2,
   Layers3, MapPin, Minus, PanelsTopLeft, Plus, Navigation, Search, Tally3, Video, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { areas, cameraPortal, contains, detailBounds, initialView, type Area, type Bounds, type Camera, type CameraData, type CameraView, type Config,
@@ -11,6 +11,7 @@ import {cctvWindow} from './cctvWindow';
 import NaverMap, { mapConfigured } from './NaverMap';
 import { MapVideos, useMapVideos } from './MapVideos';
 import {useLiveLocation} from './useLiveLocation';
+import {RotatingLabels} from './RotatingLabels';
 import {useCompass} from './useCompass';
 import { fetchCameras, request, useRegion, useMapRegion } from './useRegion';
 
@@ -124,14 +125,17 @@ export default function App() {
   const trackingView = useMemo(() => tracking
     ? { center:gpsFollowCenter(tracking.point, view.zoom, mapHeight, heading), zoom:view.zoom }
     : undefined, [tracking, view.zoom, mapHeight, heading]);
+  const mapView = trackingView ?? view;
+  const compassOn = liveLocation.following && compass.enabled;
+  const compassTitle = compassOn ? '나침반 끄기' : '나침반 켜기';
   const locationStatus = liveLocation.message || (liveLocation.following && compass.message);
   const bounds = useMemo<Bounds | undefined>(() => {
     if (course === undefined || !mapWidth || !mapHeight) return extent?.area === area ? extent.bounds : undefined;
-    const corners = [-1,1].flatMap(x => [-1,1].map(y => mapOffsetPosition(view,
+    const corners = [-1,1].flatMap(x => [-1,1].map(y => mapOffsetPosition(mapView,
       rotateMapOffset([x * mapWidth / 2,y * mapHeight / 2], heading))));
     return [Math.min(...corners.map(p=>p[0])),Math.min(...corners.map(p=>p[1])),
       Math.max(...corners.map(p=>p[0])),Math.max(...corners.map(p=>p[1]))];
-  }, [extent, area, course, heading, mapWidth, mapHeight, view]);
+  }, [extent, area, course, heading, mapWidth, mapHeight, mapView]);
   const region = bounds && mapWindow(bounds);
   const wide = !!region?.wide && localMap;
   const cctvBounds = bounds && cctvWindow(bounds);
@@ -178,10 +182,10 @@ export default function App() {
       const point = camera.roadPosition ?? camera.position;
       if (!contains(bounds,point)) return false;
       if (!heading) return true;
-      const [x,y] = rotateMapOffset(mapPositionOffset(view,point),-heading);
+      const [x,y] = rotateMapOffset(mapPositionOffset(mapView,point),-heading);
       return Math.abs(x) <= mapWidth / 2 && Math.abs(y) <= mapHeight / 2;
     });
-  }, [bounds, trial, cctv.data, heading, view, mapWidth, mapHeight]);
+  }, [bounds, trial, cctv.data, heading, mapView, mapWidth, mapHeight]);
   const cctvStatus = configError || (!layers.cctv ? 'CCTV 꺼짐' : trial ? 'ITS 시험 응답'
     : !config ? '연결 확인 중' : !config.cctv ? 'ITS 키 미설정'
     : bounds && !cctvBounds ? '확대하면 CCTV 조회' : cctv.errorCode === 'ITS_QUOTA' ? 'ITS 월간 한도 초과' : cctv.error ? 'ITS 조회 오류' : cctv.loading ? 'ITS 갱신 중' : cctv.data?.warning || (cctv.data ? 'ITS 목록 수신' : 'ITS 대기 중'));
@@ -314,22 +318,23 @@ export default function App() {
   const unit = 10 ** Math.floor(Math.log10(scaleMeters));
   const scale = unit * (scaleMeters >= unit*5 ? 5 : scaleMeters >= unit*2 ? 2 : 1);
   const panelOpen = !compact || mobilePanel === 'detail';
-  const previews = useMapVideos(cameras, view.center, canPreview && autoplay && !pauseCctv,
+  const previews = useMapVideos(cameras, mapView.center, canPreview && autoplay && !pauseCctv,
     panelOpen ? selectedCamera : undefined);
-  const groups = useMemo(() => layers.cctv ? clusterCameras(cameras.filter(c=>!previews.includes(c)), view, selectedCamera?.id) : [],
-    [layers.cctv, cameras, previews, view, selectedCamera?.id]);
+  const groups = useMemo(() => layers.cctv ? clusterCameras(cameras.filter(c=>!previews.includes(c)), mapView, selectedCamera?.id) : [],
+    [layers.cctv, cameras, previews, mapView, selectedCamera?.id]);
   const mapProps = {
     previewHost,previews,heading,
     currentLocation:liveLocation.position, onDragStart:liveLocation.pause,
     pin:selection?.type==='point'?position:undefined,
-    view:trackingView ?? view, groups,
+    view:mapView, groups,
     action, onView:updateView, onBounds:updateBounds, onCamera,
     onPoint:(point:Position) => {
       const pixel = lastMapPointer.current;
       lastMapPointer.current = undefined;
-      selectPoint(heading && pixel ? mapOffsetPosition(view,rotateMapOffset(pixel,heading)) : point);
+      selectPoint(heading && pixel ? mapOffsetPosition(mapView,rotateMapOffset(pixel,heading)) : point);
     },
   };
+  const useUprightLabels = mapConfigured && course !== undefined;
   const frameSize = Math.ceil(Math.hypot(mapWidth,mapHeight)) + 2;
   const rotationStyle = course !== undefined ? {
     '--map-angle': `${-heading}deg`,
@@ -376,6 +381,12 @@ export default function App() {
             <input type="checkbox" checked={layers[id]} onChange={() => toggleLayer(id)} />
             <span className="switch" aria-hidden="true" />
           </label>)}
+          <label className="layer-row">
+            <span className="layer-icon"><Navigation size={17}/></span><span>내 위치 갱신</span>
+            <input type="checkbox" checked={liveLocation.enabled}
+              onChange={event => event.target.checked ? liveLocation.start() : liveLocation.stop()} />
+            <span className="switch" aria-hidden="true"/>
+          </label>
           {canPreview && <label className="layer-row">
             <span className="layer-icon"><Video size={17}/></span><span>CCTV 자동 재생</span>
             <input type="checkbox" checked={autoplay} onChange={e=>changeAutoplay(e.target.checked)}/>
@@ -441,8 +452,10 @@ export default function App() {
               features={mapFeatures} labels={geometry.data?.labels} overview={geometry.data?.overview} onFeature={selectBuilding}
               traffic={showFlow ? flow.data : undefined}/>
           </Suspense>
-            : <NaverMap dark={dark} traffic={layers.traffic} {...mapProps} selected={selectedCamera?.id} />}
+            : <NaverMap separateLabels={useUprightLabels} dark={dark} traffic={layers.traffic} {...mapProps} selected={selectedCamera?.id} />}
         </div>
+        {useUprightLabels && bounds && <RotatingLabels bounds={bounds} view={mapView}
+          heading={heading} width={mapWidth} height={mapHeight}/>}
         <MapVideos previewHost={previewHost} previews={previews} onSelect={selectCamera}/>
         {showFlow && <div className="flow-badge">{flowError || (flow.loading ? '교통정보 조회 중' :
           flow.data?.updatedAt ? <span className="flow-key">{['원활','서행','정체'].map((name,i) =>
@@ -462,11 +475,19 @@ export default function App() {
               void compass.requestAccess();
             }}>
             <Navigation size={18} fill={liveLocation.following ? 'currentColor' : 'none'}/></button>
-          {liveLocation.enabled && <button className="utility locate" aria-label="위치 갱신 중지"
-            title="위치 갱신 중지" onClick={liveLocation.stop}><X size={17}/></button>}
+          <button className="utility locate gps" aria-label={compassTitle}
+            title={compassTitle} aria-pressed={compassOn}
+            onClick={() => {
+              if (compassOn) compass.disable();
+              else {
+                if (!liveLocation.following) liveLocation.start();
+                void compass.enable();
+              }
+            }}>
+            <Compass size={19}/>
+          </button>
           {localMap && config?.overview && <button className="utility locate" aria-label="전국 보기"
             title="전국 보기" onClick={() => {liveLocation.pause(); command('country');}}><Globe2 size={19} /></button>}
-          <button className="utility locate" aria-label="기본 위치로 이동" title="기본 위치" onClick={() => {liveLocation.pause(); setView({ center: area.center, zoom: initialView.zoom });}}><Crosshair size={19} /></button>
         </div>
         <div className="map-scale"><span style={{ width: scale / metersPerPixel(view) }} />{scale >= 1000 ? `${scale/1000} km` : `${scale} m`}</div>
         <div className="mobile-map-actions above-credits">
@@ -515,12 +536,12 @@ export default function App() {
 
     <footer className="status-bar">
       <span className="credits"><Globe2 size={14} />
-        {mapConfigured && layers.cctv && cameras.some(camera=>camera.roadPosition) && <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OSM</a>}
+        {(useUprightLabels || (mapConfigured && layers.cctv && cameras.some(camera=>camera.roadPosition))) && <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OSM</a>}
         {localMap ? <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> :
           <a href="https://map.naver.com/" target="_blank" rel="noreferrer">NAVER 지도</a>}
         <i /> <a href="https://www.data.go.kr/data/15040466/openapi.do" target="_blank" rel="noreferrer">국토교통부 ITS</a>
       </span>
-      <span className="footer-center">{showPosition(view.center)}</span>
+      <span className="footer-center">{showPosition(mapView.center)}</span>
       <span className="connection"><Activity size={14} />{stamp ? `ITS ${stamp} KST` : mapStamp && localMap ? `OSM ${mapStamp} KST` : '갱신 시각 없음'}
         <i /><span className={`status-dot ${connected ? 'green' : ''}`} />{cctvStatus}</span>
     </footer>

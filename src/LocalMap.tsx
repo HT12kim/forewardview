@@ -79,7 +79,7 @@ export default function LocalMap(props: Props) {
       const count=group.cameras.length;
       const title=count===1 ? group.cameras[0].name : `CCTV ${count}대 확대`;
       const icon=L.divIcon({className:'camera-marker', iconSize:[36,34],iconAnchor:[18,34],
-        html:(count===1?'CCTV':String(count))+'<span class="marker-direction">방향 미확인</span>'});
+        html:'<span class="camera-caption">'+(count===1?'CCTV':String(count))+'<span class="marker-direction">방향 미확인</span></span>'});
       const marker=L.marker(latLng(group.position),{icon,title,zIndexOffset:1300}).on('click',()=>latest.current.onCamera(group)).addTo(layer);
       marker.getElement()?.setAttribute('aria-label',title);
     }

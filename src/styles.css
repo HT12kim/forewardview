@@ -379,3 +379,17 @@ svg { flex: 0 0 auto; vertical-align: middle; }
   .brand-icon { display:none; }
   .top-bar:has(.search-box:focus-within) .brand-icon { display:grid; }
 }
+
+.upright-labels { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.upright-labels .map-label { visibility:visible; }
+.upright-labels .map-label.road { font-weight:700; background:#fffef2de; border-radius:4px; }
+[data-theme="dark"] .upright-labels .map-label.road { background:#182230df; }
+.map-frame[data-heading] .leaflet-container .map-label > span {
+  transform:translate(-50%,-50%) rotate(calc(-1 * var(--map-angle)));
+}
+.camera-caption { position:absolute; inset:0; display:grid; place-items:center; }
+.map-frame[data-heading] .camera-caption { rotate:calc(-1 * var(--map-angle)); }
+.map-frame[data-heading] .naver-marker {
+  transform-origin:17px 34px;
+  rotate:calc(-1 * var(--map-angle));
+}

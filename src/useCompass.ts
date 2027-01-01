@@ -18,6 +18,7 @@ function compassReading(event: Orientation) {
 }
 
 export function useCompass(active: boolean) {
+  const [disabled, setDisabled] = useState(false);
   const [heading, setHeading] = useState<number>();
   const [message, setMessage] = useState('');
   const [authorized, setAuthorized] = useState(false);
@@ -25,6 +26,7 @@ export function useCompass(active: boolean) {
   const pending = useRef(false);
 
   async function requestAccess() {
+    if (disabled) return;
     if (!sensor?.requestPermission || !window.isSecureContext || authorized || pending.current) return;
     pending.current = true;
     try {
@@ -43,7 +45,7 @@ export function useCompass(active: boolean) {
   }
 
   useEffect(() => {
-    if (!sensor || !window.isSecureContext || !active) return;
+    if (!sensor || !window.isSecureContext || !active || disabled) return;
     let last: number | undefined;
     let raw: number | undefined;
     let stale: number | undefined;
@@ -88,8 +90,27 @@ export function useCompass(active: boolean) {
       window.removeEventListener('orientationchange', publish);
       setHeading(undefined);
     };
-  }, [active, requested]);
+  }, [active, requested, disabled]);
 
-  return {heading:active ? heading : undefined, requestAccess, message,
-    needsPermission:!!sensor?.requestPermission && !authorized};
+  function disable() {
+    setDisabled(true);
+    setHeading(undefined);
+    setMessage('');
+  }
+
+  function enable() {
+    setDisabled(false);
+    if (!sensor || !window.isSecureContext) {
+      setMessage('이 브라우저에서 나침반을 사용할 수 없습니다.');
+    } else if (!authorized && sensor.requestPermission) {
+      void requestAccess();
+    }
+  }
+
+  const needsPermission = !!sensor?.requestPermission && !authorized;
+  return {
+    heading:active && !disabled ? heading : undefined,
+    enabled:!!sensor && !disabled && !needsPermission,
+    enable, disable, message, needsPermission, requestAccess,
+  };
 }

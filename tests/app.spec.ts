@@ -36,7 +36,8 @@ test('uses actual geometry, keyless CCTV, map interactions and keyless 2D state'
   await expect(page.locator('.city-picker,.segmented,.map-title,.signal-icon')).toHaveCount(0);
   await expect(page.getByRole('checkbox',{name:'신호등'})).toHaveCount(0);
   expect(initialScale).toBe('500 m');
-  await page.getByRole('button',{name:'기본 위치로 이동'}).click();
+  await expect(page.getByRole('button',{name:'기본 위치로 이동'})).toHaveCount(0);
+  await page.getByRole('button',{name:'지도 축소'}).click();
   await expect(page.locator('.map-scale')).toHaveText('500 m');
   await expect(page.locator('canvas')).toBeVisible();
   expect(errors).toEqual([]);

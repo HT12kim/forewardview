@@ -56,7 +56,7 @@ test('viewport CCTV plays with GPS available and excludes cameras outside the ma
   await expect(video).toHaveCount(0);
 });
 
-test('live position follows GPS without replacing a visible CCTV video', async ({page, context}) => {
+test('live position follows GPS without replacing a visible CCTV video', async ({page, context, isMobile}) => {
   await context.grantPermissions(['geolocation']);
   const fix = {longitude:126.9783882, latitude:37.5666103, accuracy:5};
   await context.setGeolocation(fix);
@@ -102,11 +102,13 @@ test('live position follows GPS without replacing a visible CCTV video', async (
   const viewport = page.viewportSize()!;
   await page.setViewportSize({...viewport, height:viewport.height - 120});
   await expect.poll(markerHeightRatio).toBeCloseTo(.75, 2);
-  await page.getByRole('button',{name:'위치 갱신 중지'}).click();
+  await expect(page.getByRole('button',{name:'위치 갱신 중지'})).toHaveCount(0);
+  if (isMobile) await page.getByRole('button',{name:'레이어·CCTV'}).click();
+  await page.getByRole('checkbox',{name:'내 위치 갱신'}).uncheck();
   await expect(marker).toHaveCount(0);
 });
 
-test('GPS course turns the map while keeping location and CCTV anchored', async ({page,context}) => {
+test('GPS course turns the map while keeping location and CCTV anchored', async ({page,context,isMobile}) => {
   await context.grantPermissions(['geolocation']);
   const first = { longitude:126.97839, latitude:37.56661, accuracy:5 };
   await context.setGeolocation(first);
@@ -137,7 +139,9 @@ test('GPS course turns the map while keeping location and CCTV anchored', async 
   await expect(frame).toHaveAttribute('data-heading','90');
   await context.setGeolocation({...first,longitude:126.97939,latitude:37.564});
   await expect(frame).toHaveAttribute('data-heading','180');
-  await page.getByRole('button',{name:'위치 갱신 중지'}).click();
+  await expect(page.getByRole('button',{name:'위치 갱신 중지'})).toHaveCount(0);
+  if (isMobile) await page.getByRole('button',{name:'레이어·CCTV'}).click();
+  await page.getByRole('checkbox',{name:'내 위치 갱신'}).uncheck();
   await expect(frame).not.toHaveAttribute('data-heading');
 });
 
@@ -324,8 +328,7 @@ test('stationary phone compass rotates with permission and corrects landscape', 
   await page.goto('/');
   const frame=page.locator('.map-frame');
   await expect(page.locator('.current-location')).toBeVisible();
-  await expect(page.getByRole('button',{name:/나침반/})).toHaveCount(0);
-  await page.getByRole('button',{name:'내 위치로 이동'}).click();
+  await page.getByRole('button',{name:'나침반 켜기'}).click();
   await expect(page.getByText('나침반 신호 확인 중')).toBeVisible();
   const turn = (value:number)=>page.evaluate(angle=>{
     const event = new Event('deviceorientation');
@@ -341,7 +344,7 @@ test('stationary phone compass rotates with permission and corrects landscape', 
     screen.orientation.dispatchEvent(new Event('change'));
   });
   await expect(frame).toHaveAttribute('data-heading','270');
-  await page.getByRole('button',{name:'위치 갱신 중지'}).click();
+  await page.getByRole('button',{name:'나침반 끄기'}).click();
   await turn(135);
   await expect(frame).not.toHaveAttribute('data-heading');
 });

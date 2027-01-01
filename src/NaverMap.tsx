@@ -8,6 +8,8 @@ import type { MapAction } from '../shared/model';
 interface LatLng { lat(): number; lng(): number }
 interface Listener { eventName: string }
 interface NMap {
+  mapTypes: {set(id:string,type:unknown):void};
+  setMapTypeId(id:string):void;
   getCenter(): LatLng;
   getZoom(): number;
   getBounds(): { getSW(): LatLng; getNE(): LatLng };
@@ -18,6 +20,7 @@ interface NMap {
 }
 interface Marker { setMap(map: NMap | null): void }
 interface NaverMaps {
+  NaverStyleMapTypeOptions: { getNormalMap(options:{overlayType:string}):unknown };
   TrafficLayer?: new (options: object) => Marker;
   Map: new (el: HTMLElement, options: object) => NMap;
   LatLng: new (lat: number, lng: number) => LatLng;
@@ -81,7 +84,7 @@ function loadMap() {
 }
 
 type Props = PreviewProps & {
-  dark: boolean; traffic: boolean;
+  dark: boolean; traffic: boolean; separateLabels:boolean;
   view: CameraView; groups: CameraGroup[]; selected?: string; pin?: Position; action?: MapAction;
   currentLocation?: Position;
   onDragStart(): void;
@@ -111,7 +114,7 @@ function NightPalette() {
 }
 
 export default function NaverMap(props: Props) {
-  const style = (props.dark && darkStyle) || customStyleId;
+  const style = props.separateLabels ? undefined : (props.dark && darkStyle) || customStyleId;
   const useGL = Boolean(style);
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<{ sdk: NaverMaps; map: NMap; apply(view: CameraView): void } | null>(null);
@@ -138,6 +141,14 @@ export default function NaverMap(props: Props) {
         center: coord(initial.center), zoom: useGL ? initial.zoom - zoomOffset : Math.round(initial.zoom - zoomOffset),
         minZoom: useGL ? 5.5 : 6, maxZoom: useGL ? 19 : 20, scaleControl: false,
         ...(useGL ? { gl: true, customStyleId: style } : {}),
+      });
+      if (!useGL && sdk.NaverStyleMapTypeOptions) {
+        map.mapTypes.set('roads',sdk.NaverStyleMapTypeOptions.getNormalMap({overlayType:'bg.ol.ts'}));
+      }
+      // Switching the base map before the SDK has initialized can leave its
+      // original tiles visible and detach the location and traffic overlays.
+      const initialized = sdk.Event.addListener(map, 'init', () => {
+        if (!cancelled) setReady(true);
       });
       let lastNativeView: CameraView | undefined;
       function apply(next: CameraView) {
@@ -179,13 +190,13 @@ export default function NaverMap(props: Props) {
       instance.current = { sdk, map, apply };
       cleanup = () => {
         observer.disconnect();
+        sdk.Event.removeListener(initialized);
         sdk.Event.removeListener(idle);
         sdk.Event.removeListener(click);
         sdk.Event.removeListener(drag);
         map.destroy();
         instance.current = null;
       };
-      setReady(true);
     }).catch(reason => { if (!cancelled) setError(reason.message || 'NAVER 지도 초기화 실패'); });
     return () => {
       cancelled = true;
@@ -194,6 +205,11 @@ export default function NaverMap(props: Props) {
     };
   }, [style,useGL]);
 
+  useEffect(() => {
+    if (!ready || !instance.current || useGL) return;
+    const {map,sdk} = instance.current;
+    if (sdk.NaverStyleMapTypeOptions) map.setMapTypeId(props.separateLabels ? 'roads' : 'normal');
+  },[ready,props.separateLabels,useGL]);
   useEffect(() => {
     if (!ready || !props.traffic || !instance.current) return;
     const {sdk,map} = instance.current;
@@ -289,8 +305,8 @@ export default function NaverMap(props: Props) {
     return ()=>marker.setMap(null);
   },[props.currentLocation,ready]);
   return <>
-    {!darkStyle && <NightPalette/>}
-    <div className="map-canvas naver-map" data-dim={props.dark && !darkStyle} ref={container} data-ready={ready} />
+    {(!darkStyle || props.separateLabels) && <NightPalette/>}
+    <div className="map-canvas naver-map" data-dim={props.dark && (!darkStyle || props.separateLabels)} ref={container} data-ready={ready} />
     {ready && props.traffic && !instance.current?.sdk.TrafficLayer && <div className="geometry-note">NAVER 교통 레이어 미지원</div>}
     {!ready && !error && <div className="map-message">NAVER 지도 연결 중</div>}
     {error && <div className="map-message" role="alert">{error}</div>}
