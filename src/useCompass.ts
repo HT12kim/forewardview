@@ -24,21 +24,27 @@ export function useCompass(active: boolean) {
   const [authorized, setAuthorized] = useState(false);
   const requested = useRef(false);
   const [permissionPrompt, setPermissionPrompt] = useState(false);
+  const [signalLost, setSignalLost] = useState(false);
   const pending = useRef(false);
+  const watchForSignal = useRef<() => void>(undefined);
 
   async function requestAccess() {
-    if (!sensor?.requestPermission || !window.isSecureContext || authorized || pending.current) return;
+    if (!sensor?.requestPermission || !window.isSecureContext || (authorized && !signalLost) || pending.current) return;
     pending.current = true;
     try {
       if (await sensor.requestPermission(true) !== 'granted') {
-        setPermissionPrompt(false);
-        setMessage('나침반을 사용하려면 동작 및 방향 접근을 허용해 주세요.');
+        setAuthorized(false);
+        setPermissionPrompt(true);
+        setMessage('브라우저에서 동작 및 방향 접근을 허용해 주세요.');
         return;
       }
       requested.current = true;
       setAuthorized(true);
+      setSignalLost(false);
       setMessage('나침반 신호 확인 중');
+      watchForSignal.current?.();
     } catch {
+      setPermissionPrompt(true);
       setMessage('브라우저의 동작 및 방향 접근 설정을 확인해 주세요.');
     } finally {
       pending.current = false;
@@ -91,24 +97,36 @@ export function useCompass(active: boolean) {
     function unavailable() {
       raw = last = undefined;
       setHeading(undefined);
-      if (requested.current) setMessage('나침반 신호 없음 · GPS 진행 방향 사용');
+      if (requested.current) {
+        setSignalLost(true);
+        setMessage('나침반 신호 없음 · GPS 진행 방향 사용');
+      }
+    }
+    function armTimeout() {
+      clearTimeout(stale);
+      stale = window.setTimeout(unavailable, 6000);
     }
     function read(event: Event) {
       const value = compassReading(event as Orientation);
       if (value === undefined) return;
-      if (raw === undefined) setAuthorized(true);
+      if (raw === undefined) {
+        requested.current = true;
+        setAuthorized(true);
+        setSignalLost(false);
+      }
       raw = value;
-      clearTimeout(stale);
-      stale = window.setTimeout(unavailable, 6000);
+      armTimeout();
       // Coalesce fast sensor events, keeping the latest reading for each map update.
       if (timer === undefined) timer = window.setTimeout(publish, 32);
     }
-    stale = window.setTimeout(unavailable, 6000);
+    watchForSignal.current = armTimeout;
+    armTimeout();
     window.addEventListener('deviceorientation', read);
     window.addEventListener('deviceorientationabsolute', read);
     screen.orientation?.addEventListener('change', publish);
     window.addEventListener('orientationchange', publish);
     return () => {
+      watchForSignal.current = undefined;
       clearTimeout(timer);
       clearTimeout(stale);
       window.removeEventListener('deviceorientation', read);
@@ -122,6 +140,7 @@ export function useCompass(active: boolean) {
   function disable() {
     setDisabled(true);
     setHeading(undefined);
+    setSignalLost(false);
     setMessage('');
   }
 
@@ -129,16 +148,20 @@ export function useCompass(active: boolean) {
     setDisabled(false);
     if (!sensor || !window.isSecureContext) {
       setMessage('이 브라우저에서 나침반을 사용할 수 없습니다.');
-    } else if (!authorized && sensor.requestPermission) {
+    } else if ((!authorized || signalLost) && sensor.requestPermission) {
       void requestAccess();
     }
   }
 
-  const needsPermission = !!sensor?.requestPermission && window.isSecureContext && !authorized && !disabled;
+  const canRequest = !!sensor?.requestPermission && window.isSecureContext && !disabled;
+  const needsPermission = canRequest && (!authorized || signalLost);
   return {
     heading:active && !disabled ? heading : undefined,
     enabled:!!sensor && window.isSecureContext && !disabled && !needsPermission,
-    enable, disable, message, needsPermission, permissionPrompt: needsPermission && permissionPrompt,
+    enable, disable, message, needsPermission,
+    permissionAction: needsPermission && (permissionPrompt || signalLost)
+      ? (authorized ? '나침반 다시 연결' : '나침반 사용 허용')
+      : undefined,
     requestAccess: () => disabled ? undefined : requestAccess(),
   };
 }

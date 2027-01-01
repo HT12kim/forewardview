@@ -116,7 +116,8 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .compass i { display: block; width: 13px; height: 22px; background: linear-gradient(#285bdd 50%, #a4afbe 50%); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
 .map-controls { display: grid; gap: 8px; top: 79px; }
 .map-controls-2d { top: 13px; }
-.compass-permission { pointer-events: auto; min-height: 44px; font-weight: 700; }
+.compass-permission { display: grid; justify-items: start; gap: 5px; }
+.compass-permission button { pointer-events: auto; min-height: 44px; padding: 6px 9px; font-weight: 700; }
 .control-stack { display: grid; overflow: hidden; }
 .control-stack button, .locate { width: 39px; height: 39px; display: grid; place-items: center; }
 .control-stack button { background: white; border: 0; }

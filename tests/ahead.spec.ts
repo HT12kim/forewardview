@@ -379,6 +379,12 @@ test('previously granted compass access resumes automatically on reload', async 
   await expect(page.getByRole('button',{name:'나침반 사용 허용'})).toHaveCount(0);
   await page.evaluate(()=>window.dispatchEvent(Object.assign(new Event('deviceorientation'),{webkitCompassHeading:90})));
   await expect(page.locator('.map-frame')).toHaveAttribute('data-heading','90');
+  const reconnect = page.getByRole('button',{name:'나침반 다시 연결'});
+  await expect(reconnect).toBeVisible({timeout:8000});
+  await reconnect.click();
+  await expect(reconnect).toHaveCount(0);
+  await page.evaluate(()=>window.dispatchEvent(Object.assign(new Event('deviceorientation'),{webkitCompassHeading:135})));
+  await expect(page.locator('.map-frame')).toHaveAttribute('data-heading','135');
 });
 
 test('absolute device orientation works without GPS motion and ignores relative alpha', async ({page,context})=>{
