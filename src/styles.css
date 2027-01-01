@@ -43,6 +43,11 @@ svg { flex: 0 0 auto; vertical-align: middle; }
 .install-dialog :is(ol,p) { margin: 16px 0 2px; font-size: 14px; line-height: 1.65; }
 .install-dialog ol { padding-inline-start: 23px; }
 .install-dialog li + li { margin-top: 7px; }
+.install-platform { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+.install-platform h3 { margin: 0; font-size: 14px; }
+.install-platform ol { margin-top: 6px; }
+.install-status { color: var(--muted); }
+.install-native { min-height: 44px; padding: 6px 14px; margin-top: 12px; font-weight: 700; }
 
 .workspace { display: grid; padding: 14px 16px; gap: 13px; grid-template-columns: 234px minmax(0, 1fr) 292px; min-height: 0; min-width: 0; }
 .sidebar { display: flex; flex-direction: column; background: white; border: 1px solid #e3e6ec; border-radius: 12px; min-width: 0; min-height: 0; box-shadow: 0 1px 2px #26344805; }
